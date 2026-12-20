@@ -1,7 +1,8 @@
 {
   "name": "@nmc/nmc-auth",
   "version": "0.1.0",
-  "description": "Package-ready authentication types, Supabase adapter, and optional React UI components for NMC web apps.",
+  "description": "Package-ready authentication types, Supabase adapter, React context provider, and optional React UI components for NMC web apps.",
+  "license": "MIT",
   "author": {
     "name": "Abdul Azeez M",
     "email": "abdulazeezmundathod@gmail.com"
@@ -52,5 +53,9 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/abdulazeezmundathod/nmc-auth.git"
+  },
+  "homepage": "https://github.com/abdulazeezmundathod/nmc-auth#readme",
+  "bugs": {
+    "url": "https://github.com/abdulazeezmundathod/nmc-auth/issues"
   }
 }
