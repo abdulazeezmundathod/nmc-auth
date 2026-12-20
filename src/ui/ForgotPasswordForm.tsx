@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import type { ForgotPasswordFormProps } from '../types';
+import type { ForgotPasswordFormProps } from '../types.js';
 
 export function ForgotPasswordForm({
   onSubmit,
@@ -36,6 +36,8 @@ export function ForgotPasswordForm({
           result.message ?? 'Reset instructions sent if the account exists.'
         );
       }
+    } catch {
+      setError('Unexpected error while sending reset link.');
     } finally {
       setBusy(false);
     }

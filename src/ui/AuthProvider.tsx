@@ -11,7 +11,7 @@ import type {
   AuthSession,
   AuthUser,
   NmcAuthConfig,
-} from '../types';
+} from '../types.js';
 
 export interface AuthContextValue {
   session: AuthSession | null;
@@ -58,7 +58,7 @@ export function AuthProvider({ adapter, config, children }: AuthProviderProps) {
 
     return () => {
       active = false;
-      unsubscribe();
+      unsubscribe?.();
     };
   }, [adapter]);
 

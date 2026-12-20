@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { AuthActionResult, AuthAdapter, AuthSession } from '../types';
+import type { AuthActionResult, AuthAdapter, AuthSession } from '../types.js';
 
 interface RawSupabaseSession {
   access_token: string;

@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import type { LoginFormProps } from '../types';
+import type { LoginFormProps } from '../types.js';
 
 export function LoginForm({
   onSubmit,
@@ -33,6 +33,8 @@ export function LoginForm({
       if (!result.ok) {
         setError(result.message ?? 'Sign in failed.');
       }
+    } catch {
+      setError('Unexpected error while signing in.');
     } finally {
       setBusy(false);
     }

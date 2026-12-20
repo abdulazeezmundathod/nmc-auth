@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import type { RegisterFormProps } from '../types';
+import type { RegisterFormProps } from '../types.js';
 
 export function RegisterForm({
   onSubmit,
@@ -47,6 +47,8 @@ export function RegisterForm({
       } else if (result.message) {
         setStatusMessage(result.message);
       }
+    } catch {
+      setError('Unexpected error while registering.');
     } finally {
       setBusy(false);
     }

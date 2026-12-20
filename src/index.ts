@@ -1,4 +1,4 @@
-export { createSupabaseAuthAdapter } from './adapters/supabase';
+export { createSupabaseAuthAdapter } from './adapters/supabase.js';
 export {
   AuthProvider,
   useAuth,
@@ -6,7 +6,7 @@ export {
   RegisterForm,
   ForgotPasswordForm,
   type AuthContextValue,
-} from './ui';
+} from './ui/index.js';
 export type {
   AuthActionResult,
   AuthAdapter,
@@ -19,4 +19,4 @@ export type {
   LoginFormProps,
   NmcAuthConfig,
   RegisterFormProps,
-} from './types';
+} from './types.js';

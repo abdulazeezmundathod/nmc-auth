@@ -4,12 +4,13 @@ Package-ready authentication types, Supabase adapter, React context provider, an
 
 ## Package Scope
 
-- **Core & Adapter (`.` / `./adapters/supabase`)**: Session mapping, `AuthAdapter` contract, `NmcAuthConfig`, and `createSupabaseAuthAdapter`.
+- **Core & Adapter (`.` / `./adapters/supabase` / `./types`)**: Session mapping, `AuthAdapter` contract, `NmcAuthConfig`, TypeScript types, and `createSupabaseAuthAdapter`.
 - **Optional UI (`./ui`)**: `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, and `ForgotPasswordForm`.
 - **Not included in client bundle**: Database migrations, RLS policies, and privileged server/Edge actions (such as user deletion or role assignment).
 
-##  Structure:
-```
+## Structure
+
+```text
 packages/nmc-auth/
 ├── src/
 │   ├── adapters/supabase.ts
@@ -23,22 +24,30 @@ packages/nmc-auth/
 │   └── index.ts
 ├── dist/
 ├── package.json
+├── tsconfig.json
 └── README.md
+
 ```
+
+## Runtime & Tooling Requirements
+
+* **Node.js**: `>=26.15.1` (NodeNext ESM)
+* **npm**: `>=11.21.3`
+* **TypeScript**: `~7.0.2`
 
 ## Installation
 
 Install directly from GitHub:
 
 ```bash
-npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git
+npm install git+[https://github.com/abdulazeezmundathod/nmc-auth.git](https://github.com/abdulazeezmundathod/nmc-auth.git)
 
 ```
 
 Or pin a tag/commit:
 
 ```bash
-npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.0
+npm install git+[https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.1](https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.1)
 
 ```
 
@@ -47,7 +56,7 @@ Or with a branch/tag in `package.json`:
 ```json
 {
   "dependencies": {
-    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.0"
+    "@nmc/nmc-auth": "git+[https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.1](https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.1)"
   }
 }
 
@@ -55,15 +64,16 @@ Or with a branch/tag in `package.json`:
 
 ### Peer Dependencies
 
-* `react` (`^19.0.0`)
-* `react-dom` (`^19.0.0`)
-* `@supabase/supabase-js` (`^2.0.0`)
+* `react` (`^19.3.1`)
+* `react-dom` (`^19.3.1`)
+* `@supabase/supabase-js` (`^2.120.1`)
 
 ## Subpath Exports
 
 * `@nmc/nmc-auth` — Public exports (adapter, UI helpers, TypeScript types)
 * `@nmc/nmc-auth/ui` — `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`
 * `@nmc/nmc-auth/adapters/supabase` — `createSupabaseAuthAdapter`
+* `@nmc/nmc-auth/types` — Auth TypeScript types and interfaces
 
 ## Usage
 
@@ -114,8 +124,7 @@ function AuthScreen() {
 
   if (view === 'register') {
     return (
-      <RegisterForm
-        onSubmit={({ displayName, email, password }) =>
+      <RegisterForm displayName, email, onSubmit="{({" password>
           signUp(email, password, { display_name: displayName })
         }
         onSwitchToLogin={() => setView('login')}
@@ -125,16 +134,14 @@ function AuthScreen() {
 
   if (view === 'forgot-password') {
     return (
-      <ForgotPasswordForm
-        onSubmit={({ email }) => resetPassword(email)}
+      <ForgotPasswordForm email onSubmit="{({"> resetPassword(email)}
         onBackToLogin={() => setView('login')}
       />
     );
   }
 
   return (
-    <LoginForm
-      onSubmit={({ email, password }) => signIn(email, password)}
+    <LoginForm email, onSubmit="{({" password> signIn(email, password)}
       onSwitchToRegister={() => setView('register')}
       onSwitchToForgotPassword={() => setView('forgot-password')}
     />
@@ -145,15 +152,17 @@ export function App() {
   const adapter = useMemo(() => createSupabaseAuthAdapter(supabase), []);
 
   return (
-    <AuthProvider adapter={adapter} config={AUTH_CONFIG}>
+    <AuthProvider adapter="{adapter}" config="{AUTH_CONFIG}">
       <AuthScreen/>
     </AuthProvider>
   );
 }
+
 ```
 
 ## Architecture Notes
 
+* Built with `module: "NodeNext"`, `moduleResolution: "NodeNext"`, and `verbatimModuleSyntax: true` for Node ESM and bundler compatibility.
 * Single source of truth for auth feature flags lives in `NmcAuthConfig.features`.
 * Database schemas, RLS policies, and privileged server/Edge actions (account deletion, role assignment) remain outside the client package.
 

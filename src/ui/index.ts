@@ -1,4 +1,4 @@
-export { AuthProvider, useAuth, type AuthContextValue } from './AuthProvider';
-export { LoginForm } from './LoginForm';
-export { RegisterForm } from './RegisterForm';
-export { ForgotPasswordForm } from './ForgotPasswordForm';
+export { AuthProvider, useAuth, type AuthContextValue } from './AuthProvider.js';
+export { LoginForm } from './LoginForm.js';
+export { RegisterForm } from './RegisterForm.js';
+export { ForgotPasswordForm } from './ForgotPasswordForm.js';
