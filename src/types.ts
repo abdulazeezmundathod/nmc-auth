@@ -1,0 +1,97 @@
+import type { ReactNode } from 'react';
+
+export type AuthViewMode = 'login' | 'register' | 'forgot-password';
+
+export interface AuthUser {
+  id: string;
+  email: string | null;
+  role?: string;
+  displayName?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface AuthSession {
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt?: number;
+  user: AuthUser;
+}
+
+export interface AuthActionResult {
+  ok: boolean;
+  message?: string;
+  errorCode?: string;
+}
+
+export interface LoginFormProps {
+  onSubmit: (values: {
+    email: string;
+    password: string;
+  }) => Promise<AuthActionResult> | AuthActionResult;
+  onSwitchToRegister?: () => void;
+  onSwitchToForgotPassword?: () => void;
+  isSubmitting?: boolean;
+  className?: string;
+}
+
+export interface RegisterFormProps {
+  onSubmit: (values: {
+    displayName: string;
+    email: string;
+    password: string;
+  }) => Promise<AuthActionResult> | AuthActionResult;
+  onSwitchToLogin?: () => void;
+  isSubmitting?: boolean;
+  minPasswordLength?: number;
+  className?: string;
+}
+
+export interface ForgotPasswordFormProps {
+  onSubmit: (values: {
+    email: string;
+  }) => Promise<AuthActionResult> | AuthActionResult;
+  onBackToLogin?: () => void;
+  isSubmitting?: boolean;
+  className?: string;
+}
+
+export interface AuthFeatureFlags {
+  allowRegister: boolean;
+  allowForgotPassword: boolean;
+}
+
+// Single source of truth for auth configuration across core and UI layers.
+export interface NmcAuthConfig {
+  storageNamespace: string;
+  roles?: string[];
+  routes?: {
+    login?: string;
+    register?: string;
+    forgotPassword?: string;
+    afterLogin?: string;
+  };
+  passwordResetRedirectTo?: string;
+  features: AuthFeatureFlags;
+}
+
+export interface AuthProviderProps {
+  adapter: AuthAdapter;
+  config: NmcAuthConfig;
+  children: ReactNode;
+}
+
+export interface AuthAdapter {
+  getSession(): Promise<AuthSession | null>;
+  onAuthStateChange(callback: (session: AuthSession | null) => void): () => void;
+  signInWithPassword(email: string, password: string): Promise<AuthActionResult>;
+  signUpWithPassword(
+    email: string,
+    password: string,
+    metadata?: Record<string, unknown>
+  ): Promise<AuthActionResult>;
+  resetPasswordForEmail(
+    email: string,
+    redirectTo?: string
+  ): Promise<AuthActionResult>;
+  signOut(): Promise<AuthActionResult>;
+}

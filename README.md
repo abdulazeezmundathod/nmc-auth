@@ -1,0 +1,165 @@
+# NMC Authentication (@nmc/nmc-auth)
+
+Package-ready authentication types, Supabase adapter, React context provider, and optional React + TypeScript + Vite + Tailwind CSS UI components (`LoginForm`, `RegisterForm`, `ForgotPasswordForm`, `AuthProvider`, `useAuth`).
+
+## Package Scope
+
+- **Core & Adapter (`.` / `./adapters/supabase`)**: Session mapping, `AuthAdapter` contract, `NmcAuthConfig`, and `createSupabaseAuthAdapter`.
+- **Optional UI (`./ui`)**: `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, and `ForgotPasswordForm`.
+- **Not included in client bundle**: Database migrations, RLS policies, and privileged server/Edge actions (such as user deletion or role assignment).
+
+##  Structure:
+```
+packages/nmc-auth/
+├── src/
+│   ├── adapters/supabase.ts
+│   ├── ui/
+│   │   ├── AuthProvider.tsx
+│   │   ├── LoginForm.tsx
+│   │   ├── RegisterForm.tsx
+│   │   ├── ForgotPasswordForm.tsx
+│   │   └── index.ts
+│   ├── types.ts
+│   └── index.ts
+├── dist/
+├── package.json
+└── README.md
+```
+
+## Installation
+
+Install directly from GitHub:
+
+```bash
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git
+
+```
+
+Or pin a tag/commit:
+
+```bash
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.0
+
+```
+
+Or with a branch/tag in `package.json`:
+
+```json
+{
+  "dependencies": {
+    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.0"
+  }
+}
+
+```
+
+### Peer Dependencies
+
+* `react` (`^19.0.0`)
+* `react-dom` (`^19.0.0`)
+* `@supabase/supabase-js` (`^2.0.0`)
+
+## Subpath Exports
+
+* `@nmc/nmc-auth` — Public exports (adapter, UI helpers, TypeScript types)
+* `@nmc/nmc-auth/ui` — `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`
+* `@nmc/nmc-auth/adapters/supabase` — `createSupabaseAuthAdapter`
+
+## Usage
+
+```tsx
+import { useMemo, useState } from 'react';
+import { createClient } from '@supabase/supabase-js';
+import {
+  AuthProvider,
+  createSupabaseAuthAdapter,
+  ForgotPasswordForm,
+  LoginForm,
+  RegisterForm,
+  useAuth,
+  type AuthViewMode,
+  type NmcAuthConfig,
+} from '@nmc/nmc-auth';
+
+const supabase = createClient(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_ANON_KEY
+);
+
+const AUTH_CONFIG: NmcAuthConfig = {
+  storageNamespace: 'nmc_app',
+  roles: ['user', 'editor', 'admin'],
+  features: {
+    allowRegister: true,
+    allowForgotPassword: true,
+  },
+};
+
+function AuthScreen() {
+  const { user, session, loading, signIn, signUp, resetPassword, signOut } = useAuth();
+  const [view, setView] = useState<AuthViewMode>('login');
+
+  if (loading) return <p>Checking session...</p>;
+
+  if (user && session) {
+    return (
+      <div>
+        <p>Signed in as {user.email ?? user.id}</p>
+        <button type="button" onClick={() => void signOut()}>
+          Sign out
+        </button>
+      </div>
+    );
+  }
+
+  if (view === 'register') {
+    return (
+      <RegisterForm
+        onSubmit={({ displayName, email, password }) =>
+          signUp(email, password, { display_name: displayName })
+        }
+        onSwitchToLogin={() => setView('login')}
+      />
+    );
+  }
+
+  if (view === 'forgot-password') {
+    return (
+      <ForgotPasswordForm
+        onSubmit={({ email }) => resetPassword(email)}
+        onBackToLogin={() => setView('login')}
+      />
+    );
+  }
+
+  return (
+    <LoginForm
+      onSubmit={({ email, password }) => signIn(email, password)}
+      onSwitchToRegister={() => setView('register')}
+      onSwitchToForgotPassword={() => setView('forgot-password')}
+    />
+  );
+}
+
+export function App() {
+  const adapter = useMemo(() => createSupabaseAuthAdapter(supabase), []);
+
+  return (
+    <AuthProvider adapter={adapter} config={AUTH_CONFIG}>
+      <AuthScreen/>
+    </AuthProvider>
+  );
+}
+```
+
+## Architecture Notes
+
+* Single source of truth for auth feature flags lives in `NmcAuthConfig.features`.
+* Database schemas, RLS policies, and privileged server/Edge actions (account deletion, role assignment) remain outside the client package.
+
+## Build & Typecheck
+
+```bash
+npm run check
+
+```
