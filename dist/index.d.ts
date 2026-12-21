@@ -1,0 +1,4 @@
+export { createSupabaseAuthAdapter } from './adapters/supabase.js';
+export { AuthProvider, useAuth, LoginForm, RegisterForm, ForgotPasswordForm, type AuthContextValue, } from './ui/index.js';
+export type { AuthActionResult, AuthAdapter, AuthFeatureFlags, AuthProviderProps, AuthSession, AuthUser, AuthViewMode, ForgotPasswordFormProps, LoginFormProps, NmcAuthConfig, RegisterFormProps, } from './types.js';
+//# sourceMappingURL=index.d.ts.map
