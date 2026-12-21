@@ -4,6 +4,11 @@ All notable changes to `@nmc/nmc-auth` are documented in this file.
 
 ## [0.1.2] - 2026-12-21
 
+### Fixed
+- Fixed Markdown autolink syntax in `README.md` Git installation commands and corrected JSX prop examples.
+- Aligned `@types/react-dom` (`^19.3.1`) and `@types/node` (`^24.0.0`) with `peerDependencies` and `engines.node` (`>=24.22.1`).
+- Reset `loading` state to `true` in `AuthProvider` when the `adapter` instance changes to prevent stale session UI.
+
 ### Changed
 - Lowered `engines` requirements in `package.json` to `node >=24.22.1` and `npm >=10.9.2` to align with Cloudflare build environments.
 - Updated `check` script in `package.json` to run `npm run typecheck && npm run prepare`.
@@ -13,15 +18,15 @@ All notable changes to `@nmc/nmc-auth` are documented in this file.
 ## [0.1.1] - 2026-12-20
 
 ### Fixed
-- Resolved Node.js v26 / Vitest ESM `ERR_MODULE_NOT_FOUND` errors by adding explicit `.js` extensions to relative imports across `src/index.ts`, `src/adapters/supabase.ts`, and `src/ui/*`.
+- Resolved Node.js / Vitest ESM `ERR_MODULE_NOT_FOUND` errors by adding explicit `.js` extensions to relative imports across `src/index.ts`, `src/adapters/supabase.ts`, and `src/ui/*`.
 - Fixed `AuthContextValue` re-export placement in `src/index.ts` (`TS2305`) so it exports from `./ui/index.js` rather than `./types.js`.
 - Added defensive cleanup handling (`unsubscribe?.()`) in `AuthProvider` and `try/catch` guards around form `onSubmit` handlers in `LoginForm`, `RegisterForm`, and `ForgotPasswordForm`.
 
 ### Changed
 - Migrated `tsconfig.json` to `module: "NodeNext"`, `moduleResolution: "NodeNext"`, and `verbatimModuleSyntax: true`, with `node_modules` and `dist` excluded.
-- Added `./types` subpath export and `engines` constraints (`node >=26.15.1`, `npm >=11.21.3`) in `package.json`.
+- Added `./types` subpath export and `engines` constraints in `package.json`.
 - Updated `clean`, `rebuild`, and `prepare` scripts to prevent stale `dist/` artifacts during builds and Git installs.
-- Aligned `peerDependencies` and `devDependencies` (`react ^19.3.1`, `@supabase/supabase-js ^2.120.1`, `typescript ~7.0.2`, `@types/node ^26.6.12`).
+- Aligned `peerDependencies` and `devDependencies` (`react ^19.3.1`, `@supabase/supabase-js ^2.120.1`, `typescript ~7.0.2`).
 
 ## [0.1.0] - 2026-12-19
 

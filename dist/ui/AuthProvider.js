@@ -6,6 +6,7 @@ export function AuthProvider({ adapter, config, children }) {
     const [loading, setLoading] = useState(true);
     useEffect(() => {
         let active = true;
+        setLoading(true);
         adapter
             .getSession()
             .then((initialSession) => {

@@ -36,6 +36,7 @@ export function AuthProvider({ adapter, config, children }: AuthProviderProps) {
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
 
     adapter
       .getSession()

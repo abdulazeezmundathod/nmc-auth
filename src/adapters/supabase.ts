@@ -53,7 +53,7 @@ function createUnconfiguredAuthAdapter(): AuthAdapter {
       return null;
     },
     onAuthStateChange() {
-      return () => {};
+      return () => { };
     },
     async signInWithPassword() {
       return unavailableError;

@@ -60,7 +60,7 @@ export interface AuthFeatureFlags {
   allowForgotPassword: boolean;
 }
 
-// Single source of truth for auth configuration across core and UI layers.
+/** Single source of truth for auth configuration across core and UI layers. */
 export interface NmcAuthConfig {
   storageNamespace: string;
   roles?: string[];

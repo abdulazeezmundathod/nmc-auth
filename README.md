@@ -12,17 +12,20 @@ Package-ready authentication types, Supabase adapter, React context provider, an
 
 ```text
 packages/nmc-auth/
+├── dist/
 ├── src/
 │   ├── adapters/supabase.ts
 │   ├── ui/
 │   │   ├── AuthProvider.tsx
-│   │   ├── LoginForm.tsx
-│   │   ├── RegisterForm.tsx
 │   │   ├── ForgotPasswordForm.tsx
-│   │   └── index.ts
-│   ├── types.ts
-│   └── index.ts
-├── dist/
+│   │   ├── index.ts
+│   │   ├── LoginForm.tsx
+│   │   └── RegisterForm.tsx
+│   ├── index.ts
+│   └── types.ts
+├── .gitignore
+├── CHANGELOG.md
+├── package-lock.json
 ├── package.json
 ├── tsconfig.json
 └── README.md

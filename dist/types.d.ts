@@ -51,6 +51,7 @@ export interface AuthFeatureFlags {
     allowRegister: boolean;
     allowForgotPassword: boolean;
 }
+/** Single source of truth for auth configuration across core and UI layers. */
 export interface NmcAuthConfig {
     storageNamespace: string;
     roles?: string[];
