@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type SyntheticEvent } from 'react';
 import type { LoginFormProps } from '../types.js';
 
 export function LoginForm({
@@ -17,7 +17,7 @@ export function LoginForm({
 
   const loading = isSubmitting || busy;
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
 

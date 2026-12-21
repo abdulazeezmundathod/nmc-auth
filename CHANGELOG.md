@@ -2,6 +2,14 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.1.3] - 2026-12-21
+
+### Fixed
+- Replaced deprecated React `FormEvent<HTMLFormElement>` event typing with `SyntheticEvent<HTMLFormElement>` in `LoginForm`, `RegisterForm`, and `ForgotPasswordForm`.
+
+### Changed
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.1.3`.
+
 ## [0.1.2] - 2026-12-21
 
 ### Fixed

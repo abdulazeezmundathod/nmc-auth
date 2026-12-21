@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type SyntheticEvent } from 'react';
 import type { RegisterFormProps } from '../types.js';
 
 export function RegisterForm({
@@ -20,7 +20,7 @@ export function RegisterForm({
 
   const loading = isSubmitting || busy;
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
     setStatusMessage(null);

@@ -43,14 +43,14 @@ packages/nmc-auth/
 Install directly from GitHub:
 
 ```bash
-npm install git+[https://github.com/abdulazeezmundathod/nmc-auth.git](https://github.com/abdulazeezmundathod/nmc-auth.git)
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git
 
 ```
 
 Or pin a tag/commit:
 
 ```bash
-npm install git+[https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.2](https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.2)
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.3
 
 ```
 
@@ -59,7 +59,7 @@ Or with a branch/tag in `package.json`:
 ```json
 {
   "dependencies": {
-    "@nmc/nmc-auth": "git+[https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.2](https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.2)"
+    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.3"
   }
 }
 
@@ -67,9 +67,9 @@ Or with a branch/tag in `package.json`:
 
 ### Peer Dependencies
 
-* `react` (`^19.3.1`)
-* `react-dom` (`^19.3.1`)
-* `@supabase/supabase-js` (`^2.120.1`)
+  "@supabase/supabase-js": "^2.120.1",
+  "react": "^19.3.1",
+  "react-dom": "^19.3.1"
 
 ## Subpath Exports
 
