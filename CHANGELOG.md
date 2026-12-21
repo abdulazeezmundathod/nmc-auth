@@ -2,6 +2,14 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.1.2] - 2026-12-21
+
+### Changed
+- Lowered `engines` requirements in `package.json` to `node >=24.22.1` and `npm >=10.9.2` to align with Cloudflare build environments.
+- Updated `check` script in `package.json` to run `npm run typecheck && npm run prepare`.
+- Removed `dist` from `.gitignore` and tracked compiled `dist/` build artifacts (JavaScript bundles, `.d.ts` declarations, and source maps) to support consumers without requiring a `prepare` rebuild.
+- Refreshed `package-lock.json` via `npm update` (`0` vulnerabilities).
+
 ## [0.1.1] - 2026-12-20
 
 ### Fixed

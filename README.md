@@ -31,8 +31,8 @@ packages/nmc-auth/
 
 ## Runtime & Tooling Requirements
 
-* **Node.js**: `>=26.15.1` (NodeNext ESM)
-* **npm**: `>=11.21.3`
+* **Node.js**: `>=24.22.1` (NodeNext ESM)
+* **npm**: `>=10.9.2`
 * **TypeScript**: `~7.0.2`
 
 ## Installation
@@ -47,7 +47,7 @@ npm install git+[https://github.com/abdulazeezmundathod/nmc-auth.git](https://gi
 Or pin a tag/commit:
 
 ```bash
-npm install git+[https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.1](https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.1)
+npm install git+[https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.2](https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.2)
 
 ```
 
@@ -56,7 +56,7 @@ Or with a branch/tag in `package.json`:
 ```json
 {
   "dependencies": {
-    "@nmc/nmc-auth": "git+[https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.1](https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.1)"
+    "@nmc/nmc-auth": "git+[https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.2](https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.2)"
   }
 }
 
@@ -163,6 +163,7 @@ export function App() {
 ## Architecture Notes
 
 * Built with `module: "NodeNext"`, `moduleResolution: "NodeNext"`, and `verbatimModuleSyntax: true` for Node ESM and bundler compatibility.
+* Compiled `dist/` artifacts (JS, `.d.ts`, source maps) are tracked in Git so consumers can install without running a `prepare` rebuild script.
 * Single source of truth for auth feature flags lives in `NmcAuthConfig.features`.
 * Database schemas, RLS policies, and privileged server/Edge actions (account deletion, role assignment) remain outside the client package.
 
