@@ -2,6 +2,19 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.0] - 2026-12-23
+
+### Added
+- Added optional `username` and `displayName` fields (`string | null`) to `AuthUser` in `src/types.ts`.
+- Added `AuthSignUpMetadata` interface and exported it from `src/index.ts` and `./types`.
+- Added optional `username` input field to `RegisterForm` with `showUsernameField` and `requireUsername` props, plus `requireUsername` in `AuthFeatureFlags`.
+
+### Changed
+- Updated `createSupabaseAuthAdapter` (`src/adapters/supabase.ts`) to normalize and map `username` (lowercased) and `display_name` / `displayName` during session mapping and `signUpWithPassword`.
+- Updated `RegisterForm` field order to Display name, Email, Username (optional), and Password.
+- Updated `README.md` installation tags to `#v0.2.0` and fixed JSX syntax in usage examples.
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.2.0`.
+
 ## [0.1.3] - 2026-12-21
 
 ### Fixed
@@ -14,7 +27,7 @@ All notable changes to `@nmc/nmc-auth` are documented in this file.
 
 ### Fixed
 - Fixed Markdown autolink syntax in `README.md` Git installation commands and corrected JSX prop examples.
-- Aligned `@types/react-dom` (`^19.3.1`) and `@types/node` (`^24.0.0`) with `peerDependencies` and `engines.node` (`>=24.22.1`).
+- Aligned `@types/react-dom` (`^19.3.0`) and `@types/node` (`^24.0.0`) with `peerDependencies` and `engines.node` (`>=24.22.1`).
 - Reset `loading` state to `true` in `AuthProvider` when the `adapter` instance changes to prevent stale session UI.
 
 ### Changed

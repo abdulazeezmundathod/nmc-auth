@@ -4,9 +4,10 @@ export type AuthViewMode = 'login' | 'register' | 'forgot-password';
 
 export interface AuthUser {
   id: string;
+  displayName?: string | null;
   email: string | null;
+  username?: string | null;
   role?: string;
-  displayName?: string;
   metadata?: Record<string, unknown>;
 }
 
@@ -23,6 +24,12 @@ export interface AuthActionResult {
   errorCode?: string;
 }
 
+export interface AuthSignUpMetadata {
+  display_name?: string;
+  username?: string;
+  [key: string]: unknown;
+}
+
 export interface LoginFormProps {
   onSubmit: (values: {
     email: string;
@@ -37,12 +44,15 @@ export interface LoginFormProps {
 export interface RegisterFormProps {
   onSubmit: (values: {
     displayName: string;
+    username?: string;
     email: string;
     password: string;
   }) => Promise<AuthActionResult> | AuthActionResult;
   onSwitchToLogin?: () => void;
   isSubmitting?: boolean;
   minPasswordLength?: number;
+  requireUsername?: boolean;
+  showUsernameField?: boolean;
   className?: string;
 }
 
@@ -58,6 +68,7 @@ export interface ForgotPasswordFormProps {
 export interface AuthFeatureFlags {
   allowRegister: boolean;
   allowForgotPassword: boolean;
+  requireUsername?: boolean;
 }
 
 /** Single source of truth for auth configuration across core and UI layers. */
@@ -87,7 +98,7 @@ export interface AuthAdapter {
   signUpWithPassword(
     email: string,
     password: string,
-    metadata?: Record<string, unknown>
+    metadata?: AuthSignUpMetadata
   ): Promise<AuthActionResult>;
   resetPasswordForEmail(
     email: string,

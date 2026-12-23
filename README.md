@@ -23,6 +23,7 @@ packages/nmc-auth/
 │   │   └── RegisterForm.tsx
 │   ├── index.ts
 │   └── types.ts
+├── .gitattributes
 ├── .gitignore
 ├── CHANGELOG.md
 ├── package-lock.json
@@ -50,7 +51,7 @@ npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git
 Or pin a tag/commit:
 
 ```bash
-npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.3
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.0
 
 ```
 
@@ -59,7 +60,7 @@ Or with a branch/tag in `package.json`:
 ```json
 {
   "dependencies": {
-    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.1.3"
+    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.0"
   }
 }
 
@@ -67,9 +68,9 @@ Or with a branch/tag in `package.json`:
 
 ### Peer Dependencies
 
-  "@supabase/supabase-js": "^2.120.1",
-  "react": "^19.3.1",
-  "react-dom": "^19.3.1"
+* `@supabase/supabase-js`: `^2.120.1`
+* `react`: `^19.3.1`
+* `react-dom`: `^19.3.1`
 
 ## Subpath Exports
 
@@ -105,6 +106,7 @@ const AUTH_CONFIG: NmcAuthConfig = {
   features: {
     allowRegister: true,
     allowForgotPassword: true,
+    requireUsername: false,
   },
 };
 
@@ -115,9 +117,11 @@ function AuthScreen() {
   if (loading) return <p>Checking session...</p>;
 
   if (user && session) {
+    const label = user.displayName ?? (user.username ? `@${user.username}` : user.email ?? user.id);
+
     return (
       <div>
-        <p>Signed in as {user.email ?? user.id}</p>
+        <p>Signed in as {label}</p>
         <button type="button" onClick={() => void signOut()}>
           Sign out
         </button>
@@ -127,8 +131,11 @@ function AuthScreen() {
 
   if (view === 'register') {
     return (
-      <RegisterForm displayName, email, onSubmit="{({" password>
-          signUp(email, password, { display_name: displayName })
+      <RegisterForm ?? displayName, email, false} onSubmit="{({" password requireUsername="{AUTH_CONFIG.features.requireUsername" username,>
+          signUp(email, password, {
+            display_name: displayName,
+            ...(username ? { username } : {}),
+          })
         }
         onSwitchToLogin={() => setView('login')}
       />

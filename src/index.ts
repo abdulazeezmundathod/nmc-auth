@@ -13,6 +13,7 @@ export type {
   AuthFeatureFlags,
   AuthProviderProps,
   AuthSession,
+  AuthSignUpMetadata,
   AuthUser,
   AuthViewMode,
   ForgotPasswordFormProps,

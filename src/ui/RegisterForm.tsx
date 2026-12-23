@@ -6,13 +6,18 @@ export function RegisterForm({
   onSwitchToLogin,
   isSubmitting = false,
   minPasswordLength = 6,
+  requireUsername = false,
+  showUsernameField = true,
   className = '',
 }: RegisterFormProps) {
   const nameId = useId();
   const emailId = useId();
+  const usernameId = useId();
   const passwordId = useId();
+
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -27,6 +32,7 @@ export function RegisterForm({
 
     const trimmedName = displayName.trim();
     const trimmedEmail = email.trim();
+    const normalizedUsername = username.trim().toLowerCase() || undefined;
 
     if (!trimmedName || !trimmedEmail || password.length < minPasswordLength) {
       setError(
@@ -35,13 +41,20 @@ export function RegisterForm({
       return;
     }
 
+    if (requireUsername && !normalizedUsername) {
+      setError('Username is required.');
+      return;
+    }
+
     setBusy(true);
     try {
       const result = await onSubmit({
         displayName: trimmedName,
+        username: normalizedUsername,
         email: trimmedEmail,
         password,
       });
+
       if (!result.ok) {
         setError(result.message ?? 'Registration failed.');
       } else if (result.message) {
@@ -58,11 +71,11 @@ export function RegisterForm({
     <form onSubmit={handleSubmit} className={`space-y-4 ${className}`} noValidate>
       <div>
         <label htmlFor={nameId} className="block text-sm font-medium text-slate-700">
-          Name
+          Display name
         </label>
         <input
           id={nameId}
-          name="name"
+          name="displayName"
           type="text"
           autoComplete="name"
           required
@@ -87,6 +100,27 @@ export function RegisterForm({
           className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
         />
       </div>
+
+      {showUsernameField && (
+        <div>
+          <label
+            htmlFor={usernameId}
+            className="block text-sm font-medium text-slate-700"
+          >
+            Username{requireUsername ? '' : ' (optional)'}
+          </label>
+          <input
+            id={usernameId}
+            name="username"
+            type="text"
+            autoComplete="username"
+            required={requireUsername}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+          />
+        </div>
+      )}
 
       <div>
         <label htmlFor={passwordId} className="block text-sm font-medium text-slate-700">

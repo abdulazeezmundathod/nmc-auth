@@ -1,21 +1,30 @@
+function normalizeOptionalString(value) {
+    if (typeof value !== 'string')
+        return undefined;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+}
+function normalizeUsername(value) {
+    const normalized = normalizeOptionalString(value)?.toLowerCase();
+    return normalized;
+}
 function mapSession(rawSession) {
     if (!rawSession)
         return null;
-    const roleFromApp = typeof rawSession.user.app_metadata?.role === 'string'
-        ? rawSession.user.app_metadata.role
-        : undefined;
-    const displayName = typeof rawSession.user.user_metadata?.display_name === 'string'
-        ? rawSession.user.user_metadata.display_name
-        : undefined;
+    const roleFromApp = normalizeOptionalString(rawSession.user.app_metadata?.role);
+    const displayName = normalizeOptionalString(rawSession.user.user_metadata?.display_name) ??
+        normalizeOptionalString(rawSession.user.user_metadata?.displayName);
+    const username = normalizeUsername(rawSession.user.user_metadata?.username);
     return {
         accessToken: rawSession.access_token,
         refreshToken: rawSession.refresh_token,
         expiresAt: rawSession.expires_at,
         user: {
             id: rawSession.user.id,
+            displayName: displayName ?? null,
             email: rawSession.user.email ?? null,
+            username: username ?? null,
             role: roleFromApp,
-            displayName,
             metadata: rawSession.user.user_metadata,
         },
     };
@@ -81,10 +90,24 @@ export function createSupabaseAuthAdapter(supabase, defaultRedirectTo) {
             return { ok: true, message: 'Signed in successfully.' };
         },
         async signUpWithPassword(email, password, metadata) {
+            const normalizedMetadata = {
+                ...(metadata ?? {}),
+            };
+            const displayName = normalizeOptionalString(metadata?.display_name) ??
+                normalizeOptionalString(metadata?.displayName);
+            const username = normalizeUsername(metadata?.username);
+            if (displayName) {
+                normalizedMetadata.display_name = displayName;
+            }
+            if (username) {
+                normalizedMetadata.username = username;
+            }
             const { error } = await supabase.auth.signUp({
                 email: email.trim(),
                 password,
-                options: metadata ? { data: metadata } : undefined,
+                options: Object.keys(normalizedMetadata).length > 0
+                    ? { data: normalizedMetadata }
+                    : undefined,
             });
             if (error) {
                 return {

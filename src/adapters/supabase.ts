@@ -1,5 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { AuthActionResult, AuthAdapter, AuthSession } from '../types.js';
+import type {
+  AuthActionResult,
+  AuthAdapter,
+  AuthSession,
+  AuthSignUpMetadata,
+} from '../types.js';
 
 interface RawSupabaseSession {
   access_token: string;
@@ -13,18 +18,25 @@ interface RawSupabaseSession {
   };
 }
 
+function normalizeOptionalString(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function normalizeUsername(value: unknown): string | undefined {
+  const normalized = normalizeOptionalString(value)?.toLowerCase();
+  return normalized;
+}
+
 function mapSession(rawSession: RawSupabaseSession | null): AuthSession | null {
   if (!rawSession) return null;
 
-  const roleFromApp =
-    typeof rawSession.user.app_metadata?.role === 'string'
-      ? rawSession.user.app_metadata.role
-      : undefined;
-
+  const roleFromApp = normalizeOptionalString(rawSession.user.app_metadata?.role);
   const displayName =
-    typeof rawSession.user.user_metadata?.display_name === 'string'
-      ? rawSession.user.user_metadata.display_name
-      : undefined;
+    normalizeOptionalString(rawSession.user.user_metadata?.display_name) ??
+    normalizeOptionalString(rawSession.user.user_metadata?.displayName);
+  const username = normalizeUsername(rawSession.user.user_metadata?.username);
 
   return {
     accessToken: rawSession.access_token,
@@ -32,9 +44,10 @@ function mapSession(rawSession: RawSupabaseSession | null): AuthSession | null {
     expiresAt: rawSession.expires_at,
     user: {
       id: rawSession.user.id,
+      displayName: displayName ?? null,
       email: rawSession.user.email ?? null,
+      username: username ?? null,
       role: roleFromApp,
-      displayName,
       metadata: rawSession.user.user_metadata,
     },
   };
@@ -114,12 +127,31 @@ export function createSupabaseAuthAdapter(
     async signUpWithPassword(
       email,
       password,
-      metadata
+      metadata?: AuthSignUpMetadata
     ): Promise<AuthActionResult> {
+      const normalizedMetadata: Record<string, unknown> = {
+        ...(metadata ?? {}),
+      };
+
+      const displayName =
+        normalizeOptionalString(metadata?.display_name) ??
+        normalizeOptionalString(metadata?.displayName);
+      const username = normalizeUsername(metadata?.username);
+
+      if (displayName) {
+        normalizedMetadata.display_name = displayName;
+      }
+      if (username) {
+        normalizedMetadata.username = username;
+      }
+
       const { error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
-        options: metadata ? { data: metadata } : undefined,
+        options:
+          Object.keys(normalizedMetadata).length > 0
+            ? { data: normalizedMetadata }
+            : undefined,
       });
 
       if (error) {
