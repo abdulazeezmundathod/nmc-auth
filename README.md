@@ -1,12 +1,12 @@
 # NMC Authentication (@nmc/nmc-auth)
 
-Package-ready authentication types, Supabase adapter, React context provider, optional CSS theme variables (`./styles.css`), and optional React + TypeScript + Vite + Tailwind CSS UI components (`LoginForm`, `RegisterForm`, `ForgotPasswordForm`, `AuthProvider`, `useAuth`).
+Package-ready authentication types, Supabase adapter, username utilities, React context provider, optional CSS theme variables (`./styles.css`), and optional React + TypeScript + Vite + Tailwind CSS UI components (`LoginForm`, `RegisterForm`, `ForgotPasswordForm`, `AuthProvider`, `useAuth`).
 
 ## Package Scope
 
-- **Core & Adapter (`.` / `./adapters/supabase` / `./types`)**: Session mapping, `AuthAdapter` contract, `NmcAuthConfig`, TypeScript types, and `createSupabaseAuthAdapter`.
+- **Core & Adapter (`.` / `./adapters/supabase` / `./types` / `./utils/username`)**: Session mapping, `AuthAdapter` contract, `NmcAuthConfig`, TypeScript types, `createSupabaseAuthAdapter`, and username normalization/validation helpers.
 - **Optional UI (`./ui` / `./styles.css`)**: `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`, and CSS-variable-backed base styles with `data-nmc-auth` hooks.
-- **Not included in client bundle**: Database migrations, RLS policies, and privileged server/Edge actions (such as user deletion or role assignment).
+- **Not included in client bundle**: Database migrations, RLS policies, and privileged server/Edge actions (such as user deletion, role assignment, or username availability RPCs).
 
 ## Structure
 
@@ -22,6 +22,8 @@ packages/nmc-auth/
 │   │   ├── index.ts
 │   │   ├── LoginForm.tsx
 │   │   └── RegisterForm.tsx
+│   ├── utils/
+│   │   └── username.ts
 │   ├── index.ts
 │   ├── styles.css
 │   └── types.ts
@@ -53,7 +55,7 @@ npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git
 Or pin a tag/commit:
 
 ```bash
-npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.1
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.2
 
 ```
 
@@ -62,7 +64,7 @@ Or with a branch/tag in `package.json`:
 ```json
 {
   "dependencies": {
-    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.1"
+    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.2"
   }
 }
 
@@ -76,10 +78,11 @@ Or with a branch/tag in `package.json`:
 
 ## Subpath Exports
 
-* `@nmc/nmc-auth` — Public exports (adapter, UI helpers, TypeScript types)
+* `@nmc/nmc-auth` — Public exports (adapter, UI helpers, username utilities, TypeScript types)
 * `@nmc/nmc-auth/ui` — `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`
 * `@nmc/nmc-auth/adapters/supabase` — `createSupabaseAuthAdapter`
 * `@nmc/nmc-auth/types` — Auth TypeScript types and interfaces
+* `@nmc/nmc-auth/utils/username` — `deriveUsernameFromEmail`, `normalizeUsername`, `validateUsernameFormat`, `RESERVED_USERNAMES`
 * `@nmc/nmc-auth/styles.css` — Optional `@layer components` base styles with `--nmc-auth-*` CSS variables
 
 ## Usage
@@ -136,7 +139,11 @@ function AuthScreen() {
 
   if (view === 'register') {
     return (
-      <RegisterForm ({ ?? displayName, email, false} onSubmit="{async" password requireUsername="{AUTH_CONFIG.features.requireUsername" username,>
+      <RegisterForm ?? autoDeriveUsernameFromEmail="{true}" false} onCheckUsername="{async" requireUsername="{AUTH_CONFIG.features.requireUsername" usernameCheckDebounceMs="{400}"> {
+          // Replace with your server/Edge Function or rate-limited Supabase RPC call.
+          return { available: true, normalized: username };
+        }}
+        onSubmit={async ({ displayName, username, email, password }) =>
           signUp(email, password, {
             display_name: displayName,
             ...(username ? { username } : {}),
@@ -180,7 +187,7 @@ export function App() {
 * Built with `module: "NodeNext"`, `moduleResolution: "NodeNext"`, and `verbatimModuleSyntax: true` for Node ESM and bundler compatibility.
 * Compiled `dist/` artifacts (JS, `.d.ts`, source maps, and `styles.css`) are tracked in Git so consumers can install without running a `prepare` rebuild script.
 * Single source of truth for auth feature flags lives in `NmcAuthConfig.features`.
-* Database schemas, RLS policies, and privileged server/Edge actions (account deletion, role assignment) remain outside the client package.
+* Database schemas, RLS policies, and privileged server/Edge actions (account deletion, role assignment, username availability RPCs) remain outside the client package.
 
 ## Build & Typecheck
 

@@ -1,12 +1,20 @@
 export { createSupabaseAuthAdapter } from './adapters/supabase.js';
 export {
   AuthProvider,
-  useAuth,
+  ForgotPasswordForm,
   LoginForm,
   RegisterForm,
-  ForgotPasswordForm,
+  useAuth,
   type AuthContextValue,
 } from './ui/index.js';
+export {
+  DEFAULT_MAX_USERNAME_LENGTH,
+  DEFAULT_MIN_USERNAME_LENGTH,
+  RESERVED_USERNAMES,
+  deriveUsernameFromEmail,
+  normalizeUsername,
+  validateUsernameFormat,
+} from './utils/username.js';
 export type {
   AuthActionResult,
   AuthAdapter,
@@ -20,4 +28,7 @@ export type {
   LoginFormProps,
   NmcAuthConfig,
   RegisterFormProps,
+  UsernameAvailabilityReason,
+  UsernameAvailabilityResult,
+  UsernameValidationResult,
 } from './types.js';

@@ -2,6 +2,27 @@ import type { ReactNode } from 'react';
 
 export type AuthViewMode = 'login' | 'register' | 'forgot-password';
 
+export type UsernameAvailabilityReason =
+  | 'taken'
+  | 'reserved'
+  | 'invalid'
+  | 'unavailable';
+
+export interface UsernameValidationResult {
+  ok: boolean;
+  normalized: string;
+  reason?: 'invalid' | 'reserved';
+  message?: string;
+}
+
+export interface UsernameAvailabilityResult {
+  available: boolean;
+  normalized: string;
+  suggestions?: string[];
+  reason?: UsernameAvailabilityReason;
+  message?: string;
+}
+
 export interface AuthUser {
   id: string;
   displayName?: string | null;
@@ -48,11 +69,14 @@ export interface RegisterFormProps {
     email: string;
     password: string;
   }) => Promise<AuthActionResult> | AuthActionResult;
+  onCheckUsername?: (username: string) => Promise<UsernameAvailabilityResult>;
   onSwitchToLogin?: () => void;
   isSubmitting?: boolean;
   minPasswordLength?: number;
   requireUsername?: boolean;
   showUsernameField?: boolean;
+  autoDeriveUsernameFromEmail?: boolean;
+  usernameCheckDebounceMs?: number;
   className?: string;
 }
 

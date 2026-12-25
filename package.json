@@ -1,6 +1,6 @@
 {
   "name": "@nmc/nmc-auth",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Package-ready authentication types, Supabase adapter, React context provider, and optional React UI components for NMC web apps.",
   "license": "MIT",
   "author": {
@@ -35,6 +35,11 @@
       "types": "./dist/types.d.ts",
       "import": "./dist/types.js",
       "default": "./dist/types.js"
+    },
+    "./utils/username": {
+      "types": "./dist/utils/username.d.ts",
+      "import": "./dist/utils/username.js",
+      "default": "./dist/utils/username.js"
     },
     "./styles.css": "./dist/styles.css"
   },

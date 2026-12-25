@@ -2,6 +2,19 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.2] - 2026-12-26
+
+### Added
+- Added `src/utils/username.ts` with `normalizeUsername`, `deriveUsernameFromEmail`, `validateUsernameFormat`, `RESERVED_USERNAMES`, `DEFAULT_MIN_USERNAME_LENGTH`, and `DEFAULT_MAX_USERNAME_LENGTH`.
+- Added `./utils/username` subpath export in `package.json` and re-exported username helpers and types from `src/index.ts`.
+- Added `UsernameAvailabilityReason`, `UsernameAvailabilityResult`, and `UsernameValidationResult` types in `src/types.ts`.
+- Added `onCheckUsername`, `autoDeriveUsernameFromEmail`, and `usernameCheckDebounceMs` props to `RegisterForm` with manual override protection, stale async request guards, and clickable suggestion chips.
+- Added `data-nmc-auth` base styles in `src/styles.css` for hints, availability feedback, and username suggestion chips.
+
+### Changed
+- Updated `README.md` installation tags to `#v0.2.2`, documented `./utils/username` and `RegisterForm` username hooks, and fixed JSX syntax in usage examples.
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.2.2`.
+
 ## [0.2.1] - 2026-12-25
 
 ### Added
