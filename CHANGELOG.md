@@ -2,6 +2,17 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.1] - 2026-12-25
+
+### Added
+- Added `src/styles.css` with `--nmc-auth-*` CSS variables and `@layer components` base rules for forms, inputs, alerts, and buttons.
+- Added `./styles.css` subpath export in `package.json` and copied `src/styles.css` into `dist/styles.css` during `npm run build`.
+- Added semantic `data-nmc-auth` hooks to UI form components for customizable styling without requiring Tailwind config overrides.
+
+### Changed
+- Updated `README.md` installation tags to `#v0.2.1`, documented `@nmc/nmc-auth/styles.css`, and fixed JSX usage examples.
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.2.1`.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
