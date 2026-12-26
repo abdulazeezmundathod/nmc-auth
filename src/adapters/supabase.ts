@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   AuthActionResult,
   AuthAdapter,
+  AuthErrorCode,
   AuthSession,
   AuthSignUpMetadata,
   SupabaseAuthAdapterOptions,
@@ -33,12 +34,21 @@ function mapUsername(value: unknown): string | undefined {
   return normalized.length > 0 ? normalized : raw.toLowerCase();
 }
 
-function isUsernameUniqueConflict(error: {
+function classifyUsernameError(error: {
   code?: string;
   message?: string;
-}): boolean {
+}): AuthErrorCode | null {
   const code = (error.code ?? '').toUpperCase();
   const message = (error.message ?? '').toLowerCase();
+
+  if (
+    code === 'USERNAME_LOCKED' ||
+    message.includes('released_locked') ||
+    message.includes('username is locked') ||
+    message.includes('username_locked')
+  ) {
+    return 'USERNAME_LOCKED';
+  }
 
   // PostgreSQL 23505 (unique_violation) and Supabase/PostgREST duplicate indicators.
   const isUniqueViolation =
@@ -48,14 +58,18 @@ function isUsernameUniqueConflict(error: {
     message.includes('unique constraint') ||
     message.includes('already exists');
 
-  if (!isUniqueViolation) return false;
+  if (!isUniqueViolation) return null;
 
-  return (
+  if (
     message.includes('username') ||
     message.includes('profiles_username') ||
     message.includes('idx_profiles_username') ||
     message.includes('username_registry')
-  );
+  ) {
+    return 'USERNAME_TAKEN';
+  }
+
+  return null;
 }
 
 function mapBaseSession(rawSession: RawSupabaseSession | null): AuthSession | null {
@@ -85,8 +99,7 @@ function mapBaseSession(rawSession: RawSupabaseSession | null): AuthSession | nu
 function createUnconfiguredAuthAdapter(): AuthAdapter {
   const unavailableError: AuthActionResult = {
     ok: false,
-    message:
-      'Supabase environment variables are missing; authentication is disabled.',
+    message: 'Supabase environment variables are missing; authentication is disabled.',
     errorCode: 'AUTH_NOT_CONFIGURED',
   };
 
@@ -197,9 +210,7 @@ export function createSupabaseAuthAdapter(
       password,
       metadata?: AuthSignUpMetadata
     ): Promise<AuthActionResult> {
-      const normalizedMetadata: Record<string, unknown> = {
-        ...(metadata ?? {}),
-      };
+      const normalizedMetadata: Record<string, unknown> = { ...metadata };
 
       const displayName =
         normalizeOptionalString(metadata?.display_name) ??
@@ -223,7 +234,15 @@ export function createSupabaseAuthAdapter(
       });
 
       if (error) {
-        if (isUsernameUniqueConflict(error)) {
+        const usernameErrorCode = classifyUsernameError(error);
+        if (usernameErrorCode === 'USERNAME_LOCKED') {
+          return {
+            ok: false,
+            message: 'This username is permanently locked and cannot be reused.',
+            errorCode: 'USERNAME_LOCKED',
+          };
+        }
+        if (usernameErrorCode === 'USERNAME_TAKEN') {
           return {
             ok: false,
             message: 'This username is taken. Please choose another.',
@@ -244,10 +263,7 @@ export function createSupabaseAuthAdapter(
       };
     },
 
-    async resetPasswordForEmail(
-      email,
-      redirectTo
-    ): Promise<AuthActionResult> {
+    async resetPasswordForEmail(email, redirectTo): Promise<AuthActionResult> {
       const targetRedirect = redirectTo ?? options.defaultRedirectTo;
       const { error } = await supabase.auth.resetPasswordForEmail(
         email.trim(),

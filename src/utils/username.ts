@@ -27,14 +27,32 @@ export const RESERVED_USERNAMES = new Set<string>([
   'username',
 ]);
 
-// Strip control/whitespace characters, disallow unsafe symbols, and trim edge punctuation to alphanumeric bounds.
+// Strip ASCII control characters (0x00-0x1F, 0x7F) and whitespace without control-char regexes.
+function stripControlAndWhitespace(value: string): string {
+  let result = '';
+
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      continue;
+    }
+
+    const char = value[i] ?? '';
+    if (/\s/u.test(char)) {
+      continue;
+    }
+
+    result += char;
+  }
+
+  return result;
+}
+
+// Normalize casing, strip control/whitespace characters and unsafe symbols, and trim edge punctuation.
 export function normalizeUsername(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[\u0000-\u001f\u007f\s]+/g, '')
-    .replace(/[^a-z0-9._-]+/g, '')
-    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
+  const cleaned = stripControlAndWhitespace(value.trim().toLowerCase());
+
+  return cleaned.replace(/[^a-z0-9._-]+/g, '').replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
 }
 
 // Derive a candidate username from the email local part while keeping internal separators intact.
@@ -43,6 +61,7 @@ export function deriveUsernameFromEmail(email: string): string {
   return normalizeUsername(localPart).slice(0, DEFAULT_MAX_USERNAME_LENGTH);
 }
 
+// Validate normalized username length, edge bounds, and reserved name constraints.
 export function validateUsernameFormat(
   value: string,
   options?: {

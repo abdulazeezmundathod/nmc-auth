@@ -1,5 +1,5 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-import { useEffect, useId, useRef, useState, } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { deriveUsernameFromEmail, normalizeUsername, validateUsernameFormat, } from '../utils/username.js';
 export function RegisterForm({ onSubmit, onCheckUsername, onSwitchToLogin, isSubmitting = false, minPasswordLength = 6, requireUsername = false, showUsernameField = true, autoDeriveUsernameFromEmail = true, usernameCheckDebounceMs = 400, className = '', }) {
     const nameId = useId();

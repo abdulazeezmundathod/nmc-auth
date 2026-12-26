@@ -90,12 +90,18 @@
     font-size: 0.75rem;
     line-height: 1rem;
     color: var(--nmc-auth-text);
-    transition: border-color 150ms ease, background-color 150ms ease;
+    transition:
+      border-color 150ms ease,
+      background-color 150ms ease;
   }
 
   [data-nmc-auth='suggestion-chip']:hover {
     border-color: var(--nmc-auth-primary);
-    background-color: color-mix(in srgb, var(--nmc-auth-primary) 8%, var(--nmc-auth-bg));
+    background-color: color-mix(
+      in srgb,
+      var(--nmc-auth-primary) 8%,
+      var(--nmc-auth-bg)
+    );
   }
 
   [data-nmc-auth='submit'] {

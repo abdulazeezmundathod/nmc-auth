@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 export type AuthViewMode = 'login' | 'register' | 'forgot-password';
 export type UsernameAvailabilityReason = 'taken' | 'reserved' | 'invalid' | 'unavailable';
-export type AuthErrorCode = 'AUTH_NOT_CONFIGURED' | 'AUTH_SIGN_IN_FAILED' | 'AUTH_SIGN_UP_FAILED' | 'AUTH_RESET_FAILED' | 'AUTH_SIGN_OUT_FAILED' | 'USERNAME_TAKEN' | (string & {});
+export type AuthErrorCode = 'AUTH_NOT_CONFIGURED' | 'AUTH_SIGN_IN_FAILED' | 'AUTH_SIGN_UP_FAILED' | 'AUTH_RESET_FAILED' | 'AUTH_SIGN_OUT_FAILED' | 'USERNAME_TAKEN' | 'USERNAME_LOCKED' | (string & {});
 export interface UsernameValidationResult {
     ok: boolean;
     normalized: string;
@@ -14,6 +14,13 @@ export interface UsernameAvailabilityResult {
     suggestions?: string[];
     reason?: UsernameAvailabilityReason;
     message?: string;
+}
+export interface UsernameChangeAuditEntry {
+    userId: string;
+    oldUsername: string | null;
+    newUsername: string;
+    changedAt: string;
+    changedBy?: string | null;
 }
 export interface AuthUser {
     id: string;
@@ -45,7 +52,6 @@ export interface ProfileFallbackRecord {
 }
 export interface SupabaseAuthAdapterOptions {
     defaultRedirectTo?: string;
-    /** Optional hook to hydrate missing displayName/username from public.profiles. */
     resolveProfileFallback?: (userId: string) => Promise<ProfileFallbackRecord | null>;
 }
 export interface LoginFormProps {
@@ -88,7 +94,6 @@ export interface AuthFeatureFlags {
     allowForgotPassword: boolean;
     requireUsername?: boolean;
 }
-/** Single source of truth for auth configuration across core and UI layers. */
 export interface NmcAuthConfig {
     storageNamespace: string;
     roles?: string[];

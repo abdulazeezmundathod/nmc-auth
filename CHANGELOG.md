@@ -2,15 +2,32 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.4] - 2026-12-26
+
+### Added
+
+- Added `USERNAME_LOCKED` error classification and mapping in `createSupabaseAuthAdapter` (`src/adapters/supabase.ts`) for released/locked username violations.
+- Added `src/adapters/supabase.test.ts` covering unconfigured client handling, `resolveProfileFallback` hydration and error fallback, signup metadata normalization, `USERNAME_TAKEN` / `USERNAME_LOCKED` mapping, auth state listeners, and sign-in/sign-out error mapping.
+- Added `oxlint` and `oxlint-tsgolint` to `package.json` and configured CI/editor tooling (`ci.yml` indentation fix, Oxc extension recommendation).
+
+### Changed
+
+- Replaced `typescript-eslint` / ESLint tooling with `oxlint` + `prettier` + `node:test` scripts (`check`, `trun`) to avoid TypeScript peer dependency conflicts.
+- Refactored `normalizeUsername` (`src/utils/username.ts`) to strip ASCII control characters and whitespace without inline `no-control-regex` disable comments, and removed redundant spread fallbacks in `src/adapters/supabase.ts`.
+- Updated `README.md` installation tags to `#v0.2.4`, fixed JSX prop examples, and documented `USERNAME_LOCKED` handling.
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.2.4`.
+
 ## [0.2.3] - 2026-12-26
 
 ### Added
+
 - Added `AuthErrorCode`, `ProfileFallbackRecord`, and `SupabaseAuthAdapterOptions` in `src/types.ts`.
 - Added `USERNAME_TAKEN` error code mapping for unique/username conflicts in `createSupabaseAuthAdapter` (`src/adapters/supabase.ts`).
 - Added optional `resolveProfileFallback` session hydration support in `createSupabaseAuthAdapter`.
 - Added built-in `node:test` unit tests in `src/utils/username.test.ts` and wired `test` / `check` scripts in `package.json` with `tsconfig.build.json` and `tsconfig.test.json`.
 
 ### Changed
+
 - Updated `normalizeUsername` and `deriveUsernameFromEmail` (`src/utils/username.ts`) to preserve internal separators while trimming edge non-alphanumeric characters and stripping `+` email aliases during derivation.
 - Updated `README.md` installation tags to `#v0.2.3`, documented `resolveProfileFallback` and `USERNAME_TAKEN` handling, and fixed JSX usage examples.
 - Rebuilt tracked `dist/` artifacts and declarations for `v0.2.3`.
@@ -18,6 +35,7 @@ All notable changes to `@nmc/nmc-auth` are documented in this file.
 ## [0.2.2] - 2026-12-26
 
 ### Added
+
 - Added `src/utils/username.ts` with `normalizeUsername`, `deriveUsernameFromEmail`, `validateUsernameFormat`, `RESERVED_USERNAMES`, `DEFAULT_MIN_USERNAME_LENGTH`, and `DEFAULT_MAX_USERNAME_LENGTH`.
 - Added `./utils/username` subpath export in `package.json` and re-exported username helpers and types from `src/index.ts`.
 - Added `UsernameAvailabilityReason`, `UsernameAvailabilityResult`, and `UsernameValidationResult` types in `src/types.ts`.
@@ -25,28 +43,33 @@ All notable changes to `@nmc/nmc-auth` are documented in this file.
 - Added `data-nmc-auth` base styles in `src/styles.css` for hints, availability feedback, and username suggestion chips.
 
 ### Changed
+
 - Updated `README.md` installation tags to `#v0.2.2`, documented `./utils/username` and `RegisterForm` username hooks, and fixed JSX syntax in usage examples.
 - Rebuilt tracked `dist/` artifacts and declarations for `v0.2.2`.
 
 ## [0.2.1] - 2026-12-25
 
 ### Added
+
 - Added `src/styles.css` with `--nmc-auth-*` CSS variables and `@layer components` base rules for forms, inputs, alerts, and buttons.
 - Added `./styles.css` subpath export in `package.json` and copied `src/styles.css` into `dist/styles.css` during `npm run build`.
 - Added semantic `data-nmc-auth` hooks to UI form components for customizable styling without requiring Tailwind config overrides.
 
 ### Changed
+
 - Updated `README.md` installation tags to `#v0.2.1`, documented `@nmc/nmc-auth/styles.css`, and fixed JSX usage examples.
 - Rebuilt tracked `dist/` artifacts and declarations for `v0.2.1`.
 
 ## [0.2.0] - 2026-12-23
 
 ### Added
+
 - Added optional `username` and `displayName` fields (`string | null`) to `AuthUser` in `src/types.ts`.
 - Added `AuthSignUpMetadata` interface and exported it from `src/index.ts` and `./types`.
 - Added optional `username` input field to `RegisterForm` with `showUsernameField` and `requireUsername` props, plus `requireUsername` in `AuthFeatureFlags`.
 
 ### Changed
+
 - Updated `createSupabaseAuthAdapter` (`src/adapters/supabase.ts`) to normalize and map `username` (lowercased) and `display_name` / `displayName` during session mapping and `signUpWithPassword`.
 - Updated `RegisterForm` field order to Display name, Email, Username (optional), and Password.
 - Updated `README.md` installation tags to `#v0.2.0` and fixed JSX syntax in usage examples.
@@ -55,19 +78,23 @@ All notable changes to `@nmc/nmc-auth` are documented in this file.
 ## [0.1.3] - 2026-12-21
 
 ### Fixed
+
 - Replaced deprecated React `FormEvent<HTMLFormElement>` event typing with `SyntheticEvent<HTMLFormElement>` in `LoginForm`, `RegisterForm`, and `ForgotPasswordForm`.
 
 ### Changed
+
 - Rebuilt tracked `dist/` artifacts and declarations for `v0.1.3`.
 
 ## [0.1.2] - 2026-12-21
 
 ### Fixed
+
 - Fixed Markdown autolink syntax in `README.md` Git installation commands and corrected JSX prop examples.
 - Aligned `@types/react-dom` (`^19.3.0`) and `@types/node` (`^24.0.0`) with `peerDependencies` and `engines.node` (`>=24.22.1`).
 - Reset `loading` state to `true` in `AuthProvider` when the `adapter` instance changes to prevent stale session UI.
 
 ### Changed
+
 - Lowered `engines` requirements in `package.json` to `node >=24.22.1` and `npm >=10.9.2` to align with Cloudflare build environments.
 - Updated `check` script in `package.json` to run `npm run typecheck && npm run prepare`.
 - Removed `dist` from `.gitignore` and tracked compiled `dist/` build artifacts (JavaScript bundles, `.d.ts` declarations, and source maps) to support consumers without requiring a `prepare` rebuild.
@@ -76,11 +103,13 @@ All notable changes to `@nmc/nmc-auth` are documented in this file.
 ## [0.1.1] - 2026-12-20
 
 ### Fixed
+
 - Resolved Node.js / Vitest ESM `ERR_MODULE_NOT_FOUND` errors by adding explicit `.js` extensions to relative imports across `src/index.ts`, `src/adapters/supabase.ts`, and `src/ui/*`.
 - Fixed `AuthContextValue` re-export placement in `src/index.ts` (`TS2305`) so it exports from `./ui/index.js` rather than `./types.js`.
 - Added defensive cleanup handling (`unsubscribe?.()`) in `AuthProvider` and `try/catch` guards around form `onSubmit` handlers in `LoginForm`, `RegisterForm`, and `ForgotPasswordForm`.
 
 ### Changed
+
 - Migrated `tsconfig.json` to `module: "NodeNext"`, `moduleResolution: "NodeNext"`, and `verbatimModuleSyntax: true`, with `node_modules` and `dist` excluded.
 - Added `./types` subpath export and `engines` constraints in `package.json`.
 - Updated `clean`, `rebuild`, and `prepare` scripts to prevent stale `dist/` artifacts during builds and Git installs.
@@ -89,6 +118,7 @@ All notable changes to `@nmc/nmc-auth` are documented in this file.
 ## [0.1.0] - 2026-12-19
 
 ### Added
+
 - Core auth contracts (`AuthAdapter`, `AuthSession`, `AuthUser`, `AuthActionResult`, `NmcAuthConfig`).
 - Supabase auth adapter (`createSupabaseAuthAdapter`) with fallback handling when no client is provided.
 - React `AuthProvider` and `useAuth` hook with session hydration and auth state subscriptions.

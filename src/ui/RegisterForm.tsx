@@ -1,14 +1,5 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type SyntheticEvent,
-} from 'react';
-import type {
-  RegisterFormProps,
-  UsernameAvailabilityResult,
-} from '../types.js';
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
+import type { RegisterFormProps, UsernameAvailabilityResult } from '../types.js';
 import {
   deriveUsernameFromEmail,
   normalizeUsername,
@@ -237,12 +228,7 @@ export function RegisterForm({
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className={className}
-      data-nmc-auth="form"
-      noValidate
-    >
+    <form onSubmit={handleSubmit} className={className} data-nmc-auth="form" noValidate>
       <div data-nmc-auth="field">
         <label htmlFor={nameId} data-nmc-auth="label">
           Display name
@@ -366,11 +352,7 @@ export function RegisterForm({
       {onSwitchToLogin && (
         <p data-nmc-auth="footer">
           Already have an account?{' '}
-          <button
-            type="button"
-            onClick={onSwitchToLogin}
-            data-nmc-auth="link-button"
-          >
+          <button type="button" onClick={onSwitchToLogin} data-nmc-auth="link-button">
             Sign in
           </button>
         </p>

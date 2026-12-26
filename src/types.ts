@@ -3,10 +3,7 @@ import type { ReactNode } from 'react';
 export type AuthViewMode = 'login' | 'register' | 'forgot-password';
 
 export type UsernameAvailabilityReason =
-  | 'taken'
-  | 'reserved'
-  | 'invalid'
-  | 'unavailable';
+  'taken' | 'reserved' | 'invalid' | 'unavailable';
 
 export type AuthErrorCode =
   | 'AUTH_NOT_CONFIGURED'
@@ -15,6 +12,7 @@ export type AuthErrorCode =
   | 'AUTH_RESET_FAILED'
   | 'AUTH_SIGN_OUT_FAILED'
   | 'USERNAME_TAKEN'
+  | 'USERNAME_LOCKED'
   | (string & {});
 
 export interface UsernameValidationResult {
@@ -30,6 +28,14 @@ export interface UsernameAvailabilityResult {
   suggestions?: string[];
   reason?: UsernameAvailabilityReason;
   message?: string;
+}
+
+export interface UsernameChangeAuditEntry {
+  userId: string;
+  oldUsername: string | null;
+  newUsername: string;
+  changedAt: string;
+  changedBy?: string | null;
 }
 
 export interface AuthUser {
@@ -67,10 +73,8 @@ export interface ProfileFallbackRecord {
 
 export interface SupabaseAuthAdapterOptions {
   defaultRedirectTo?: string;
-  /** Optional hook to hydrate missing displayName/username from public.profiles. */
-  resolveProfileFallback?: (
-    userId: string
-  ) => Promise<ProfileFallbackRecord | null>;
+  // Optional hook to hydrate missing displayName/username from public.profiles.
+  resolveProfileFallback?: (userId: string) => Promise<ProfileFallbackRecord | null>;
 }
 
 export interface LoginFormProps {
@@ -103,9 +107,7 @@ export interface RegisterFormProps {
 }
 
 export interface ForgotPasswordFormProps {
-  onSubmit: (values: {
-    email: string;
-  }) => Promise<AuthActionResult> | AuthActionResult;
+  onSubmit: (values: { email: string }) => Promise<AuthActionResult> | AuthActionResult;
   onBackToLogin?: () => void;
   isSubmitting?: boolean;
   className?: string;
@@ -117,7 +119,6 @@ export interface AuthFeatureFlags {
   requireUsername?: boolean;
 }
 
-/** Single source of truth for auth configuration across core and UI layers. */
 export interface NmcAuthConfig {
   storageNamespace: string;
   roles?: string[];
@@ -146,9 +147,6 @@ export interface AuthAdapter {
     password: string,
     metadata?: AuthSignUpMetadata
   ): Promise<AuthActionResult>;
-  resetPasswordForEmail(
-    email: string,
-    redirectTo?: string
-  ): Promise<AuthActionResult>;
+  resetPasswordForEmail(email: string, redirectTo?: string): Promise<AuthActionResult>;
   signOut(): Promise<AuthActionResult>;
 }

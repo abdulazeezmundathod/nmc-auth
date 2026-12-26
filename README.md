@@ -4,9 +4,9 @@ Package-ready authentication types, Supabase adapter, username utilities, React 
 
 ## Package Scope
 
-- **Core & Adapter (`.` / `./adapters/supabase` / `./types` / `./utils/username`)**: Session mapping, `AuthAdapter` contract, `NmcAuthConfig`, TypeScript types, `createSupabaseAuthAdapter` (with `USERNAME_TAKEN` mapping and optional `resolveProfileFallback`), and username normalization/validation helpers.
+- **Core & Adapter (`.` / `./adapters/supabase` / `./types` / `./utils/username`)**: Session mapping, `AuthAdapter` contract, `NmcAuthConfig`, TypeScript types, `createSupabaseAuthAdapter` (with `USERNAME_TAKEN` and `USERNAME_LOCKED` error mapping, plus optional `resolveProfileFallback`), and username normalization/validation helpers.
 - **Optional UI (`./ui` / `./styles.css`)**: `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`, and CSS-variable-backed base styles with `data-nmc-auth` hooks.
-- **Not included in client bundle**: Database migrations, RLS policies, and privileged server/Edge actions (such as user deletion, role assignment, or username availability RPCs).
+- **Not included in client bundle**: Database migrations, RLS policies, username registry/audit RPCs, and privileged server/Edge actions (such as user deletion or role assignment).
 
 ## Structure
 
@@ -15,7 +15,9 @@ packages/nmc-auth/
 ├── dist/
 │   └── styles.css
 ├── src/
-│   ├── adapters/supabase.ts
+│   ├── adapters/
+│   │   ├── supabase.test.ts
+│   │   └── supabase.ts
 │   ├── ui/
 │   │   ├── AuthProvider.tsx
 │   │   ├── ForgotPasswordForm.tsx
@@ -28,8 +30,10 @@ packages/nmc-auth/
 │   ├── index.ts
 │   ├── styles.css
 │   └── types.ts
+├── .editorconfig
 ├── .gitattributes
 ├── .gitignore
+├── .prettierrc.json
 ├── CHANGELOG.md
 ├── package-lock.json
 ├── package.json
@@ -42,9 +46,9 @@ packages/nmc-auth/
 
 ## Runtime & Tooling Requirements
 
-* **Node.js**: `>=24.22.1` (NodeNext ESM)
-* **npm**: `>=10.9.2`
-* **TypeScript**: `~7.0.2`
+- **Node.js**: `>=24.22.1` (NodeNext ESM)
+- **npm**: `>=10.9.2`
+- **TypeScript**: `~7.1.2` (aligned with `oxlint`, `oxlint-tsgolint`, and `prettier`)
 
 ## Installation
 
@@ -58,7 +62,7 @@ npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git
 Or pin a tag/commit:
 
 ```bash
-npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.3
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.4
 
 ```
 
@@ -67,26 +71,25 @@ Or with a branch/tag in `package.json`:
 ```json
 {
   "dependencies": {
-    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.3"
+    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.4"
   }
 }
-
 ```
 
 ### Peer Dependencies
 
-* `@supabase/supabase-js`: `^2.120.1`
-* `react`: `^19.3.1`
-* `react-dom`: `^19.3.1`
+- `@supabase/supabase-js`: `^2.120.1`
+- `react`: `^19.3.1`
+- `react-dom`: `^19.3.1`
 
 ## Subpath Exports
 
-* `@nmc/nmc-auth` — Public exports (adapter, UI helpers, username utilities, TypeScript types)
-* `@nmc/nmc-auth/ui` — `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`
-* `@nmc/nmc-auth/adapters/supabase` — `createSupabaseAuthAdapter`
-* `@nmc/nmc-auth/types` — Auth TypeScript types and interfaces
-* `@nmc/nmc-auth/utils/username` — `deriveUsernameFromEmail`, `normalizeUsername`, `validateUsernameFormat`, `RESERVED_USERNAMES`
-* `@nmc/nmc-auth/styles.css` — Optional `@layer components` base styles with `--nmc-auth-*` CSS variables
+- `@nmc/nmc-auth` — Public exports (adapter, UI helpers, username utilities, TypeScript types)
+- `@nmc/nmc-auth/ui` — `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`
+- `@nmc/nmc-auth/adapters/supabase` — `createSupabaseAuthAdapter`
+- `@nmc/nmc-auth/types` — Auth TypeScript types and interfaces
+- `@nmc/nmc-auth/utils/username` — `deriveUsernameFromEmail`, `normalizeUsername`, `validateUsernameFormat`, `RESERVED_USERNAMES`
+- `@nmc/nmc-auth/styles.css` — Optional `@layer components` base styles with `--nmc-auth-*` CSS variables
 
 ## Usage
 
@@ -128,7 +131,7 @@ function AuthScreen() {
 
   if (user && session) {
     const label =
-      user.displayName ?? (user.username ? `@${user.username}` : user.email ?? user.id);
+      user.displayName ?? (user.username ? `@${user.username}` : (user.email ?? user.id));
 
     return (
       <div>
@@ -152,6 +155,14 @@ function AuthScreen() {
             ...(username ? { username } : {}),
           });
 
+          if (!result.ok && result.errorCode === 'USERNAME_LOCKED') {
+            return {
+              ok: false,
+              errorCode: result.errorCode,
+              message: 'This username is permanently locked and cannot be reused.',
+            };
+          }
+
           if (!result.ok && result.errorCode === 'USERNAME_TAKEN') {
             return {
               ok: false,
@@ -169,14 +180,14 @@ function AuthScreen() {
 
   if (view === 'forgot-password') {
     return (
-      <ForgotPasswordForm ({ email onSubmit="{async"> resetPassword(email)}
+      <ForgotPasswordForm onSubmit="{async"> resetPassword(email)}
         onBackToLogin={() => setView('login')}
       />
     );
   }
 
   return (
-    <LoginForm ({ email, onSubmit="{async" password> signIn(email, password)}
+    <LoginForm (email, onSubmit="{async"> signIn(email, password)}
       onSwitchToRegister={() => setView('register')}
       onSwitchToForgotPassword={() => setView('forgot-password')}
     />
@@ -210,14 +221,16 @@ export function App() {
 
 ## Architecture Notes
 
-* Built with `module: "NodeNext"`, `moduleResolution: "NodeNext"`, and `verbatimModuleSyntax: true` for Node ESM and bundler compatibility.
-* Compiled `dist/` artifacts (JS, `.d.ts`, source maps, and `styles.css`) are tracked in Git so consumers can install without running a `prepare` rebuild script.
-* Single source of truth for auth feature flags lives in `NmcAuthConfig.features`.
-* Database schemas, RLS policies, and privileged server/Edge actions (account deletion, role assignment, username availability RPCs) remain outside the client package.
+- Built with `module: "NodeNext"`, `moduleResolution: "NodeNext"`, and `verbatimModuleSyntax: true` for Node ESM and bundler compatibility.
+- Uses `oxlint` + `oxlint-tsgolint` for linting and `prettier` for formatting (avoiding `typescript-eslint` peer dependency conflicts).
+- Compiled `dist/` artifacts (JS, `.d.ts`, source maps, and `styles.css`) are tracked in Git so consumers can install without running a `prepare` rebuild script.
+- Single source of truth for auth feature flags lives in `NmcAuthConfig.features`.
+- Database schemas, RLS policies, username registry/audit RPCs, and privileged server/Edge actions remain outside the client package.
 
-## Build, Typecheck & Tests
+## Build, Typecheck, Lint & Tests
 
 ```bash
 npm run check
+npm run trun
 
 ```

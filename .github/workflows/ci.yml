@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: packages/nmc-auth/package-lock.json
+
+      - name: Install dependencies
+        working-directory: packages/nmc-auth
+        run: npm ci
+
+      - name: Check formatting
+        working-directory: packages/nmc-auth
+        run: npm run format:check
+
+      - name: Lint
+        working-directory: packages/nmc-auth
+        run: npm run lint
+
+      - name: Typecheck, build, and test
+        working-directory: packages/nmc-auth
+        run: npm run check

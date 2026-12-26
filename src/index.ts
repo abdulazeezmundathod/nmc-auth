@@ -18,6 +18,7 @@ export {
 export type {
   AuthActionResult,
   AuthAdapter,
+  AuthErrorCode,
   AuthFeatureFlags,
   AuthProviderProps,
   AuthSession,
@@ -27,8 +28,11 @@ export type {
   ForgotPasswordFormProps,
   LoginFormProps,
   NmcAuthConfig,
+  ProfileFallbackRecord,
   RegisterFormProps,
+  SupabaseAuthAdapterOptions,
   UsernameAvailabilityReason,
   UsernameAvailabilityResult,
+  UsernameChangeAuditEntry,
   UsernameValidationResult,
 } from './types.js';

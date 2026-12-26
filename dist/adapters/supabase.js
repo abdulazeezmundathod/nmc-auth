@@ -12,9 +12,15 @@ function mapUsername(value) {
     const normalized = normalizeUsername(raw);
     return normalized.length > 0 ? normalized : raw.toLowerCase();
 }
-function isUsernameUniqueConflict(error) {
+function classifyUsernameError(error) {
     const code = (error.code ?? '').toUpperCase();
     const message = (error.message ?? '').toLowerCase();
+    if (code === 'USERNAME_LOCKED' ||
+        message.includes('released_locked') ||
+        message.includes('username is locked') ||
+        message.includes('username_locked')) {
+        return 'USERNAME_LOCKED';
+    }
     // PostgreSQL 23505 (unique_violation) and Supabase/PostgREST duplicate indicators.
     const isUniqueViolation = code === '23505' ||
         code === 'USER_ALREADY_EXISTS' ||
@@ -22,11 +28,14 @@ function isUsernameUniqueConflict(error) {
         message.includes('unique constraint') ||
         message.includes('already exists');
     if (!isUniqueViolation)
-        return false;
-    return (message.includes('username') ||
+        return null;
+    if (message.includes('username') ||
         message.includes('profiles_username') ||
         message.includes('idx_profiles_username') ||
-        message.includes('username_registry'));
+        message.includes('username_registry')) {
+        return 'USERNAME_TAKEN';
+    }
+    return null;
 }
 function mapBaseSession(rawSession) {
     if (!rawSession)
@@ -142,9 +151,7 @@ export function createSupabaseAuthAdapter(supabase, defaultRedirectToOrOptions) 
             return { ok: true, message: 'Signed in successfully.' };
         },
         async signUpWithPassword(email, password, metadata) {
-            const normalizedMetadata = {
-                ...(metadata ?? {}),
-            };
+            const normalizedMetadata = { ...metadata };
             const displayName = normalizeOptionalString(metadata?.display_name) ??
                 normalizeOptionalString(metadata?.displayName);
             const username = mapUsername(metadata?.username);
@@ -162,7 +169,15 @@ export function createSupabaseAuthAdapter(supabase, defaultRedirectToOrOptions) 
                     : undefined,
             });
             if (error) {
-                if (isUsernameUniqueConflict(error)) {
+                const usernameErrorCode = classifyUsernameError(error);
+                if (usernameErrorCode === 'USERNAME_LOCKED') {
+                    return {
+                        ok: false,
+                        message: 'This username is permanently locked and cannot be reused.',
+                        errorCode: 'USERNAME_LOCKED',
+                    };
+                }
+                if (usernameErrorCode === 'USERNAME_TAKEN') {
                     return {
                         ok: false,
                         message: 'This username is taken. Please choose another.',
