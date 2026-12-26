@@ -2,6 +2,17 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.6] - 2026-12-26
+
+### Fixed
+
+- Fixed GitHub Actions CI workflow (`.github/workflows/ci.yml`) by removing the monorepo `packages/nmc-auth/` prefix from `cache-dependency-path` and `working-directory` so checks run cleanly in the standalone repository.
+
+### Changed
+
+- Updated `README.md` installation tags to `#v0.2.6`.
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.2.6`.
+
 ## [0.2.5] - 2026-12-26
 
 ### Added
