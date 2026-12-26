@@ -13,6 +13,8 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 *.sh text eol=lf
+*.sql text eol=lf
+*.svg text eol=lf
 
 *.ps1 text eol=crlf
 *.bat text eol=crlf
@@ -24,4 +26,10 @@
 *.webp binary
 *.gif binary
 *.ico binary
+*.woff binary
 *.woff2 binary
+*.ttf binary
+*.eot binary
+*.zip binary
+
+package-lock.json linguist-generated

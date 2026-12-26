@@ -62,7 +62,7 @@ npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git
 Or pin a tag/commit:
 
 ```bash
-npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.4
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.5
 
 ```
 
@@ -71,7 +71,7 @@ Or with a branch/tag in `package.json`:
 ```json
 {
   "dependencies": {
-    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.4"
+    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.5"
   }
 }
 ```
@@ -106,6 +106,7 @@ import {
   useAuth,
   type AuthViewMode,
   type NmcAuthConfig,
+  type UsernameAvailabilityResult,
 } from '@nmc/nmc-auth';
 
 const supabase = createClient(
@@ -123,6 +124,18 @@ const AUTH_CONFIG: NmcAuthConfig = {
   },
 };
 
+function isUsernameAvailabilityResult(
+  value: unknown
+): value is UsernameAvailabilityResult {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.available === 'boolean' &&
+    typeof record.normalized === 'string' &&
+    (record.suggestions === undefined || Array.isArray(record.suggestions))
+  );
+}
+
 function AuthScreen() {
   const { user, session, loading, signIn, signUp, resetPassword, signOut } = useAuth();
   const [view, setView] = useState<AuthViewMode>('login');
@@ -131,7 +144,8 @@ function AuthScreen() {
 
   if (user && session) {
     const label =
-      user.displayName ?? (user.username ? `@${user.username}` : (user.email ?? user.id));
+      user.displayName ??
+      (user.username ? `@${user.username}` : (user.email ?? user.id));
 
     return (
       <div>
@@ -145,9 +159,24 @@ function AuthScreen() {
 
   if (view === 'register') {
     return (
-      <RegisterForm autoDeriveUsernameFromEmail="{true}" onCheckUsername="{async" requireUsername="{AUTH_CONFIG.features.requireUsername}" usernameCheckDebounceMs="{400}"> {
-          // Replace with your server/Edge Function or rate-limited Supabase RPC call.
-          return { available: true, normalized: username };
+      <RegisterForm
+        autoDeriveUsernameFromEmail={true}
+        requireUsername={AUTH_CONFIG.features.requireUsername}
+        usernameCheckDebounceMs={400}
+        onCheckUsername={async (username): Promise<UsernameAvailabilityResult> => {
+          const { data, error } = await supabase.rpc('check_username_availability', {
+            p_username: username,
+          });
+          if (error || !isUsernameAvailabilityResult(data)) {
+            return {
+              available: false,
+              normalized: username,
+              reason: 'unavailable',
+              message: 'Could not verify username right now.',
+              suggestions: [],
+            };
+          }
+          return data;
         }}
         onSubmit={async ({ displayName, username, email, password }) => {
           const result = await signUp(email, password, {
@@ -180,14 +209,16 @@ function AuthScreen() {
 
   if (view === 'forgot-password') {
     return (
-      <ForgotPasswordForm onSubmit="{async"> resetPassword(email)}
+      <ForgotPasswordForm
+        onSubmit={async (email) => resetPassword(email)}
         onBackToLogin={() => setView('login')}
       />
     );
   }
 
   return (
-    <LoginForm (email, onSubmit="{async"> signIn(email, password)}
+    <LoginForm
+      onSubmit={async (email, password) => signIn(email, password)}
       onSwitchToRegister={() => setView('register')}
       onSwitchToForgotPassword={() => setView('forgot-password')}
     />
@@ -211,12 +242,11 @@ export function App() {
   );
 
   return (
-    <AuthProvider adapter="{adapter}" config="{AUTH_CONFIG}">
-      <AuthScreen/>
+    <AuthProvider adapter={adapter} config={AUTH_CONFIG}>
+      <AuthScreen />
     </AuthProvider>
   );
 }
-
 ```
 
 ## Architecture Notes

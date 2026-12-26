@@ -2,6 +2,18 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.5] - 2026-12-26
+
+### Added
+
+- Documented Supabase `check_username_availability` RPC integration (5 suggestions + rate limiting) in `README.md` alongside the consolidated `v0.1.0`–`v0.2.5` database migration.
+
+### Changed
+
+- Updated `README.md` installation tags to `#v0.2.5` and fixed JSX syntax in `RegisterForm`, `ForgotPasswordForm`, `LoginForm`, and `AuthProvider` usage examples.
+- Normalized `.gitattributes` line-ending rules (`* text=auto eol=lf`, `*.sql`, lockfile metadata) to keep cross-platform diffs clean.
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.2.5`.
+
 ## [0.2.4] - 2026-12-26
 
 ### Added
