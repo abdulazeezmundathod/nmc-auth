@@ -4,7 +4,7 @@ Package-ready authentication types, Supabase adapter, username utilities, React 
 
 ## Package Scope
 
-- **Core & Adapter (`.` / `./adapters/supabase` / `./types` / `./utils/username`)**: Session mapping, `AuthAdapter` contract, `NmcAuthConfig`, TypeScript types, `createSupabaseAuthAdapter`, and username normalization/validation helpers.
+- **Core & Adapter (`.` / `./adapters/supabase` / `./types` / `./utils/username`)**: Session mapping, `AuthAdapter` contract, `NmcAuthConfig`, TypeScript types, `createSupabaseAuthAdapter` (with `USERNAME_TAKEN` mapping and optional `resolveProfileFallback`), and username normalization/validation helpers.
 - **Optional UI (`./ui` / `./styles.css`)**: `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`, and CSS-variable-backed base styles with `data-nmc-auth` hooks.
 - **Not included in client bundle**: Database migrations, RLS policies, and privileged server/Edge actions (such as user deletion, role assignment, or username availability RPCs).
 
@@ -23,6 +23,7 @@ packages/nmc-auth/
 │   │   ├── LoginForm.tsx
 │   │   └── RegisterForm.tsx
 │   ├── utils/
+│   │   ├── username.test.ts
 │   │   └── username.ts
 │   ├── index.ts
 │   ├── styles.css
@@ -32,7 +33,9 @@ packages/nmc-auth/
 ├── CHANGELOG.md
 ├── package-lock.json
 ├── package.json
+├── tsconfig.build.json
 ├── tsconfig.json
+├── tsconfig.test.json
 └── README.md
 
 ```
@@ -55,7 +58,7 @@ npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git
 Or pin a tag/commit:
 
 ```bash
-npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.2
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.3
 
 ```
 
@@ -64,7 +67,7 @@ Or with a branch/tag in `package.json`:
 ```json
 {
   "dependencies": {
-    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.2"
+    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.3"
   }
 }
 
@@ -139,16 +142,26 @@ function AuthScreen() {
 
   if (view === 'register') {
     return (
-      <RegisterForm ?? autoDeriveUsernameFromEmail="{true}" false} onCheckUsername="{async" requireUsername="{AUTH_CONFIG.features.requireUsername" usernameCheckDebounceMs="{400}"> {
+      <RegisterForm autoDeriveUsernameFromEmail="{true}" onCheckUsername="{async" requireUsername="{AUTH_CONFIG.features.requireUsername}" usernameCheckDebounceMs="{400}"> {
           // Replace with your server/Edge Function or rate-limited Supabase RPC call.
           return { available: true, normalized: username };
         }}
-        onSubmit={async ({ displayName, username, email, password }) =>
-          signUp(email, password, {
+        onSubmit={async ({ displayName, username, email, password }) => {
+          const result = await signUp(email, password, {
             display_name: displayName,
             ...(username ? { username } : {}),
-          })
-        }
+          });
+
+          if (!result.ok && result.errorCode === 'USERNAME_TAKEN') {
+            return {
+              ok: false,
+              errorCode: result.errorCode,
+              message: 'That username is already taken. Please choose another.',
+            };
+          }
+
+          return result;
+        }}
         onSwitchToLogin={() => setView('login')}
       />
     );
@@ -171,7 +184,20 @@ function AuthScreen() {
 }
 
 export function App() {
-  const adapter = useMemo(() => createSupabaseAuthAdapter(supabase), []);
+  const adapter = useMemo(
+    () =>
+      createSupabaseAuthAdapter(supabase, {
+        resolveProfileFallback: async (userId) => {
+          const { data } = await supabase
+            .from('profiles')
+            .select('display_name, username')
+            .eq('id', userId)
+            .maybeSingle();
+          return data;
+        },
+      }),
+    []
+  );
 
   return (
     <AuthProvider adapter="{adapter}" config="{AUTH_CONFIG}">
@@ -189,7 +215,7 @@ export function App() {
 * Single source of truth for auth feature flags lives in `NmcAuthConfig.features`.
 * Database schemas, RLS policies, and privileged server/Edge actions (account deletion, role assignment, username availability RPCs) remain outside the client package.
 
-## Build & Typecheck
+## Build, Typecheck & Tests
 
 ```bash
 npm run check

@@ -1,4 +1,4 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { AuthAdapter } from '../types.js';
-export declare function createSupabaseAuthAdapter(supabase: SupabaseClient | null, defaultRedirectTo?: string): AuthAdapter;
+import type { AuthAdapter, SupabaseAuthAdapterOptions } from '../types.js';
+export declare function createSupabaseAuthAdapter(supabase: SupabaseClient | null, defaultRedirectToOrOptions?: string | SupabaseAuthAdapterOptions): AuthAdapter;
 //# sourceMappingURL=supabase.d.ts.map

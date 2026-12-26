@@ -1,6 +1,6 @@
 {
   "name": "@nmc/nmc-auth",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Package-ready authentication types, Supabase adapter, React context provider, and optional React UI components for NMC web apps.",
   "license": "MIT",
   "author": {
@@ -60,18 +60,19 @@
   },
   "devDependencies": {
     "@supabase/supabase-js": "^2.120.1",
-    "@types/node": "^24.0.0",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "typescript": "~7.0.2"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "build": "tsc -p tsconfig.json && node -e \"const fs = require('fs'); fs.mkdirSync('dist', { recursive: true }); fs.copyFileSync('src/styles.css', 'dist/styles.css');\"",
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
     "rebuild": "npm run clean && npm run build",
     "prepare": "npm run rebuild",
-    "check": "npm run typecheck && npm run prepare"
+    "test": "npm run prepare && tsc -p tsconfig.test.json --noEmit false --outDir .test-dist && node --test .test-dist/utils/username.test.js && node -e \"require('fs').rmSync('.test-dist', { recursive: true, force: true })\"",
+    "check": "npm run typecheck && npm run test"
   },
   "repository": {
     "type": "git",

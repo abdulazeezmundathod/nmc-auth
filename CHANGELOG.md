@@ -2,6 +2,19 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.3] - 2026-12-26
+
+### Added
+- Added `AuthErrorCode`, `ProfileFallbackRecord`, and `SupabaseAuthAdapterOptions` in `src/types.ts`.
+- Added `USERNAME_TAKEN` error code mapping for unique/username conflicts in `createSupabaseAuthAdapter` (`src/adapters/supabase.ts`).
+- Added optional `resolveProfileFallback` session hydration support in `createSupabaseAuthAdapter`.
+- Added built-in `node:test` unit tests in `src/utils/username.test.ts` and wired `test` / `check` scripts in `package.json` with `tsconfig.build.json` and `tsconfig.test.json`.
+
+### Changed
+- Updated `normalizeUsername` and `deriveUsernameFromEmail` (`src/utils/username.ts`) to preserve internal separators while trimming edge non-alphanumeric characters and stripping `+` email aliases during derivation.
+- Updated `README.md` installation tags to `#v0.2.3`, documented `resolveProfileFallback` and `USERNAME_TAKEN` handling, and fixed JSX usage examples.
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.2.3`.
+
 ## [0.2.2] - 2026-12-26
 
 ### Added

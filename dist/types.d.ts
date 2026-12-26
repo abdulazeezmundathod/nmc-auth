@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 export type AuthViewMode = 'login' | 'register' | 'forgot-password';
 export type UsernameAvailabilityReason = 'taken' | 'reserved' | 'invalid' | 'unavailable';
+export type AuthErrorCode = 'AUTH_NOT_CONFIGURED' | 'AUTH_SIGN_IN_FAILED' | 'AUTH_SIGN_UP_FAILED' | 'AUTH_RESET_FAILED' | 'AUTH_SIGN_OUT_FAILED' | 'USERNAME_TAKEN' | (string & {});
 export interface UsernameValidationResult {
     ok: boolean;
     normalized: string;
@@ -31,12 +32,21 @@ export interface AuthSession {
 export interface AuthActionResult {
     ok: boolean;
     message?: string;
-    errorCode?: string;
+    errorCode?: AuthErrorCode;
 }
 export interface AuthSignUpMetadata {
     display_name?: string;
     username?: string;
     [key: string]: unknown;
+}
+export interface ProfileFallbackRecord {
+    display_name?: string | null;
+    username?: string | null;
+}
+export interface SupabaseAuthAdapterOptions {
+    defaultRedirectTo?: string;
+    /** Optional hook to hydrate missing displayName/username from public.profiles. */
+    resolveProfileFallback?: (userId: string) => Promise<ProfileFallbackRecord | null>;
 }
 export interface LoginFormProps {
     onSubmit: (values: {

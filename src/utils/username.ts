@@ -27,29 +27,22 @@ export const RESERVED_USERNAMES = new Set<string>([
   'username',
 ]);
 
-/**
- * Normalizes a raw username string to lowercase allowed characters.
- */
+// Strip control/whitespace characters, disallow unsafe symbols, and trim edge punctuation to alphanumeric bounds.
 export function normalizeUsername(value: string): string {
   return value
     .trim()
     .toLowerCase()
+    .replace(/[\u0000-\u001f\u007f\s]+/g, '')
     .replace(/[^a-z0-9._-]+/g, '')
-    .replace(/^[._-]+|[._-]+$/g, '');
+    .replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
 }
 
-/**
- * Derives a normalized username candidate from the local part of an email address.
- */
+// Derive a candidate username from the email local part while keeping internal separators intact.
 export function deriveUsernameFromEmail(email: string): string {
-  const localPart = email.split('@')[0] ?? '';
-  const sanitized = normalizeUsername(localPart);
-  return sanitized.slice(0, DEFAULT_MAX_USERNAME_LENGTH);
+  const localPart = (email.split('@')[0] ?? '').split('+')[0] ?? '';
+  return normalizeUsername(localPart).slice(0, DEFAULT_MAX_USERNAME_LENGTH);
 }
 
-/**
- * Validates username format and reserved names on the client before server verification.
- */
 export function validateUsernameFormat(
   value: string,
   options?: {
@@ -67,7 +60,7 @@ export function validateUsernameFormat(
       ok: false,
       normalized,
       reason: 'invalid',
-      message: 'Username can only contain letters, numbers, dots, underscores, or hyphens.',
+      message: 'Username must start and end with a letter or number.',
     };
   }
 
@@ -86,15 +79,6 @@ export function validateUsernameFormat(
       normalized,
       reason: 'invalid',
       message: `Username must be at most ${maxLength} characters.`,
-    };
-  }
-
-  if (!/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/.test(normalized)) {
-    return {
-      ok: false,
-      normalized,
-      reason: 'invalid',
-      message: 'Username must start and end with a letter or number.',
     };
   }
 

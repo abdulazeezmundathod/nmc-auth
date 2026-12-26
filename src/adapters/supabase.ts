@@ -4,7 +4,9 @@ import type {
   AuthAdapter,
   AuthSession,
   AuthSignUpMetadata,
+  SupabaseAuthAdapterOptions,
 } from '../types.js';
+import { normalizeUsername } from '../utils/username.js';
 
 interface RawSupabaseSession {
   access_token: string;
@@ -24,19 +26,46 @@ function normalizeOptionalString(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function normalizeUsername(value: unknown): string | undefined {
-  const normalized = normalizeOptionalString(value)?.toLowerCase();
-  return normalized;
+function mapUsername(value: unknown): string | undefined {
+  const raw = normalizeOptionalString(value);
+  if (!raw) return undefined;
+  const normalized = normalizeUsername(raw);
+  return normalized.length > 0 ? normalized : raw.toLowerCase();
 }
 
-function mapSession(rawSession: RawSupabaseSession | null): AuthSession | null {
+function isUsernameUniqueConflict(error: {
+  code?: string;
+  message?: string;
+}): boolean {
+  const code = (error.code ?? '').toUpperCase();
+  const message = (error.message ?? '').toLowerCase();
+
+  // PostgreSQL 23505 (unique_violation) and Supabase/PostgREST duplicate indicators.
+  const isUniqueViolation =
+    code === '23505' ||
+    code === 'USER_ALREADY_EXISTS' ||
+    message.includes('duplicate key') ||
+    message.includes('unique constraint') ||
+    message.includes('already exists');
+
+  if (!isUniqueViolation) return false;
+
+  return (
+    message.includes('username') ||
+    message.includes('profiles_username') ||
+    message.includes('idx_profiles_username') ||
+    message.includes('username_registry')
+  );
+}
+
+function mapBaseSession(rawSession: RawSupabaseSession | null): AuthSession | null {
   if (!rawSession) return null;
 
   const roleFromApp = normalizeOptionalString(rawSession.user.app_metadata?.role);
   const displayName =
     normalizeOptionalString(rawSession.user.user_metadata?.display_name) ??
     normalizeOptionalString(rawSession.user.user_metadata?.displayName);
-  const username = normalizeUsername(rawSession.user.user_metadata?.username);
+  const username = mapUsername(rawSession.user.user_metadata?.username);
 
   return {
     accessToken: rawSession.access_token,
@@ -66,7 +95,7 @@ function createUnconfiguredAuthAdapter(): AuthAdapter {
       return null;
     },
     onAuthStateChange() {
-      return () => { };
+      return () => {};
     },
     async signInWithPassword() {
       return unavailableError;
@@ -85,22 +114,61 @@ function createUnconfiguredAuthAdapter(): AuthAdapter {
 
 export function createSupabaseAuthAdapter(
   supabase: SupabaseClient | null,
-  defaultRedirectTo?: string
+  defaultRedirectToOrOptions?: string | SupabaseAuthAdapterOptions
 ): AuthAdapter {
   if (!supabase) {
     return createUnconfiguredAuthAdapter();
   }
 
+  const options: SupabaseAuthAdapterOptions =
+    typeof defaultRedirectToOrOptions === 'string'
+      ? { defaultRedirectTo: defaultRedirectToOrOptions }
+      : (defaultRedirectToOrOptions ?? {});
+
+  const hydrateSession = async (
+    rawSession: RawSupabaseSession | null
+  ): Promise<AuthSession | null> => {
+    const mapped = mapBaseSession(rawSession);
+    if (!mapped || !options.resolveProfileFallback) {
+      return mapped;
+    }
+
+    const needsDisplayName = !mapped.user.displayName;
+    const needsUsername = !mapped.user.username;
+    if (!needsDisplayName && !needsUsername) {
+      return mapped;
+    }
+
+    try {
+      const profile = await options.resolveProfileFallback(mapped.user.id);
+      if (!profile) return mapped;
+
+      const fallbackDisplayName = normalizeOptionalString(profile.display_name);
+      const fallbackUsername = mapUsername(profile.username);
+
+      return {
+        ...mapped,
+        user: {
+          ...mapped.user,
+          displayName: mapped.user.displayName ?? fallbackDisplayName ?? null,
+          username: mapped.user.username ?? fallbackUsername ?? null,
+        },
+      };
+    } catch {
+      return mapped;
+    }
+  };
+
   return {
     async getSession() {
       const { data, error } = await supabase.auth.getSession();
       if (error) return null;
-      return mapSession(data.session as RawSupabaseSession | null);
+      return hydrateSession(data.session as RawSupabaseSession | null);
     },
 
     onAuthStateChange(callback) {
       const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-        callback(mapSession(session as RawSupabaseSession | null));
+        void hydrateSession(session as RawSupabaseSession | null).then(callback);
       });
       return () => {
         data.subscription.unsubscribe();
@@ -136,7 +204,7 @@ export function createSupabaseAuthAdapter(
       const displayName =
         normalizeOptionalString(metadata?.display_name) ??
         normalizeOptionalString(metadata?.displayName);
-      const username = normalizeUsername(metadata?.username);
+      const username = mapUsername(metadata?.username);
 
       if (displayName) {
         normalizedMetadata.display_name = displayName;
@@ -155,6 +223,14 @@ export function createSupabaseAuthAdapter(
       });
 
       if (error) {
+        if (isUsernameUniqueConflict(error)) {
+          return {
+            ok: false,
+            message: 'This username is taken. Please choose another.',
+            errorCode: 'USERNAME_TAKEN',
+          };
+        }
+
         return {
           ok: false,
           message: error.message,
@@ -172,7 +248,7 @@ export function createSupabaseAuthAdapter(
       email,
       redirectTo
     ): Promise<AuthActionResult> {
-      const targetRedirect = redirectTo ?? defaultRedirectTo;
+      const targetRedirect = redirectTo ?? options.defaultRedirectTo;
       const { error } = await supabase.auth.resetPasswordForEmail(
         email.trim(),
         targetRedirect ? { redirectTo: targetRedirect } : undefined
