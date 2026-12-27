@@ -4,6 +4,14 @@ export type AuthViewMode = 'login' | 'register' | 'forgot-password' | 'update-pa
 
 export type PasswordUpdateMode = 'change' | 'recovery';
 
+export type AuthReturnContext = 'authenticated' | 'unauthenticated';
+
+export interface AuthReturnState {
+  context: AuthReturnContext;
+  isAuthenticated: boolean;
+  session: AuthSession | null;
+}
+
 export type UsernameAvailabilityReason =
   'taken' | 'reserved' | 'invalid' | 'unavailable';
 
@@ -114,7 +122,9 @@ export interface RegisterFormProps {
 
 export interface ForgotPasswordFormProps {
   onSubmit: (values: { email: string }) => Promise<AuthActionResult> | AuthActionResult;
-  onBackToLogin?: () => void;
+  onReturn?: (state: AuthReturnState) => void;
+  returnLabel?: string;
+  defaultEmail?: string;
   isSubmitting?: boolean;
   className?: string;
 }
@@ -127,7 +137,8 @@ export interface UpdatePasswordFormProps {
     newPassword: string;
   }) => Promise<AuthActionResult> | AuthActionResult;
   onForgotPassword?: () => void;
-  onBackToLogin?: () => void;
+  onReturn?: (state: AuthReturnState) => void;
+  returnLabel?: string;
   isSubmitting?: boolean;
   minPasswordLength?: number;
   className?: string;

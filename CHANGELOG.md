@@ -2,6 +2,19 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.10] - 2026-12-27
+
+### Added
+
+- Added `AuthReturnContext` and `AuthReturnState` (`context`, `isAuthenticated`, `session`) in `src/types.ts` and re-exported them from `src/index.ts`.
+- Added `defaultEmail` support in `ForgotPasswordForm` to prefill when available without overriding user edits.
+
+### Changed
+
+- Replaced `onBackToLogin` in `ForgotPasswordForm` and `UpdatePasswordForm` with SSOT context-driven `onReturn` and configurable `returnLabel` (reading `session` from `useAuth()` without hardcoding app routes or labels).
+- Updated `README.md` installation tags to `#v0.2.10` and aligned usage examples with `onReturn` / `returnLabel`.
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.2.10`.
+
 ## [0.2.9] - 2026-12-27
 
 ### Added

@@ -1,5 +1,6 @@
 import { useId, useState, type SyntheticEvent } from 'react';
-import type { UpdatePasswordFormProps } from '../types.js';
+import type { AuthReturnState, UpdatePasswordFormProps } from '../types.js';
+import { useAuth } from './AuthProvider.js';
 import { PasswordInput } from './PasswordInput.js';
 import { validatePasswordInput } from './passwordValidation.js';
 
@@ -8,7 +9,8 @@ export function UpdatePasswordForm({
   requireCurrentPassword,
   onSubmit,
   onForgotPassword,
-  onBackToLogin,
+  onReturn,
+  returnLabel = 'Back',
   isSubmitting = false,
   minPasswordLength = 6,
   className = '',
@@ -16,6 +18,7 @@ export function UpdatePasswordForm({
   const currentPasswordId = useId();
   const newPasswordId = useId();
   const confirmPasswordId = useId();
+  const { session } = useAuth();
 
   const isChangeMode = mode === 'change';
   const shouldRequireCurrent = requireCurrentPassword ?? isChangeMode;
@@ -28,6 +31,17 @@ export function UpdatePasswordForm({
   const [busy, setBusy] = useState(false);
 
   const loading = isSubmitting || busy;
+
+  const handleReturn = () => {
+    if (!onReturn) return;
+    const isAuthenticated = Boolean(session);
+    const state: AuthReturnState = {
+      context: isAuthenticated ? 'authenticated' : 'unauthenticated',
+      isAuthenticated,
+      session,
+    };
+    onReturn(state);
+  };
 
   const handleSubmit = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -154,10 +168,10 @@ export function UpdatePasswordForm({
             : 'Set new password'}
       </button>
 
-      {onBackToLogin && (
+      {onReturn && (
         <p data-nmc-auth="footer">
-          <button type="button" onClick={onBackToLogin} data-nmc-auth="link-button">
-            Back to sign in
+          <button type="button" onClick={handleReturn} data-nmc-auth="link-button">
+            {returnLabel}
           </button>
         </p>
       )}

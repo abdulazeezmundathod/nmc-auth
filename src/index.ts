@@ -27,6 +27,8 @@ export type {
   AuthErrorCode,
   AuthFeatureFlags,
   AuthProviderProps,
+  AuthReturnContext,
+  AuthReturnState,
   AuthSession,
   AuthSignUpMetadata,
   AuthUser,

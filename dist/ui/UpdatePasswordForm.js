@@ -1,11 +1,13 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useId, useState } from 'react';
+import { useAuth } from './AuthProvider.js';
 import { PasswordInput } from './PasswordInput.js';
 import { validatePasswordInput } from './passwordValidation.js';
-export function UpdatePasswordForm({ mode = 'change', requireCurrentPassword, onSubmit, onForgotPassword, onBackToLogin, isSubmitting = false, minPasswordLength = 6, className = '', }) {
+export function UpdatePasswordForm({ mode = 'change', requireCurrentPassword, onSubmit, onForgotPassword, onReturn, returnLabel = 'Back', isSubmitting = false, minPasswordLength = 6, className = '', }) {
     const currentPasswordId = useId();
     const newPasswordId = useId();
     const confirmPasswordId = useId();
+    const { session } = useAuth();
     const isChangeMode = mode === 'change';
     const shouldRequireCurrent = requireCurrentPassword ?? isChangeMode;
     const [currentPassword, setCurrentPassword] = useState('');
@@ -15,6 +17,17 @@ export function UpdatePasswordForm({ mode = 'change', requireCurrentPassword, on
     const [statusMessage, setStatusMessage] = useState(null);
     const [busy, setBusy] = useState(false);
     const loading = isSubmitting || busy;
+    const handleReturn = () => {
+        if (!onReturn)
+            return;
+        const isAuthenticated = Boolean(session);
+        const state = {
+            context: isAuthenticated ? 'authenticated' : 'unauthenticated',
+            isAuthenticated,
+            session,
+        };
+        onReturn(state);
+    };
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError(null);
@@ -61,5 +74,5 @@ export function UpdatePasswordForm({ mode = 'change', requireCurrentPassword, on
                     ? 'Updating password...'
                     : isChangeMode
                         ? 'Change password'
-                        : 'Set new password' }), onBackToLogin && (_jsx("p", { "data-nmc-auth": "footer", children: _jsx("button", { type: "button", onClick: onBackToLogin, "data-nmc-auth": "link-button", children: "Back to sign in" }) }))] }));
+                        : 'Set new password' }), onReturn && (_jsx("p", { "data-nmc-auth": "footer", children: _jsx("button", { type: "button", onClick: handleReturn, "data-nmc-auth": "link-button", children: returnLabel }) }))] }));
 }
