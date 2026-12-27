@@ -34,7 +34,22 @@ function mapUsername(value: unknown): string | undefined {
   return normalized.length > 0 ? normalized : raw.toLowerCase();
 }
 
-function classifyUsernameError(error: {
+function isDuplicateEmailError(error: { code?: string; message?: string }): boolean {
+  const code = (error.code ?? '').toLowerCase();
+  const message = (error.message ?? '').toLowerCase();
+
+  return (
+    code === 'email_exists' ||
+    code === 'user_already_exists' ||
+    code === 'user_repeated_signup' ||
+    message.includes('already registered') ||
+    message.includes('already exists') ||
+    message.includes('email address is already') ||
+    message.includes('user already registered')
+  );
+}
+
+function classifySignUpError(error: {
   code?: string;
   message?: string;
 }): AuthErrorCode | null {
@@ -58,18 +73,36 @@ function classifyUsernameError(error: {
     message.includes('unique constraint') ||
     message.includes('already exists');
 
-  if (!isUniqueViolation) return null;
+  if (isUniqueViolation) {
+    if (
+      message.includes('username') ||
+      message.includes('profiles_username') ||
+      message.includes('idx_profiles_username') ||
+      message.includes('username_registry')
+    ) {
+      return 'USERNAME_TAKEN';
+    }
 
-  if (
-    message.includes('username') ||
-    message.includes('profiles_username') ||
-    message.includes('idx_profiles_username') ||
-    message.includes('username_registry')
-  ) {
-    return 'USERNAME_TAKEN';
+    if (
+      message.includes('email') ||
+      message.includes('users_email') ||
+      message.includes('auth.users')
+    ) {
+      return 'EMAIL_EXISTS';
+    }
+  }
+
+  if (isDuplicateEmailError(error)) {
+    return 'EMAIL_EXISTS';
   }
 
   return null;
+}
+
+function hasObfuscatedExistingUser(user: unknown): boolean {
+  if (!user || typeof user !== 'object') return false;
+  const record = user as { identities?: unknown };
+  return Array.isArray(record.identities) && record.identities.length === 0;
 }
 
 function mapBaseSession(rawSession: RawSupabaseSession | null): AuthSession | null {
@@ -210,6 +243,7 @@ export function createSupabaseAuthAdapter(
       password,
       metadata?: AuthSignUpMetadata
     ): Promise<AuthActionResult> {
+      const normalizedEmail = email.trim();
       const normalizedMetadata: Record<string, unknown> = { ...metadata };
 
       const displayName =
@@ -224,8 +258,8 @@ export function createSupabaseAuthAdapter(
         normalizedMetadata.username = username;
       }
 
-      const { error } = await supabase.auth.signUp({
-        email: email.trim(),
+      const { data, error } = await supabase.auth.signUp({
+        email: normalizedEmail,
         password,
         options:
           Object.keys(normalizedMetadata).length > 0
@@ -234,19 +268,26 @@ export function createSupabaseAuthAdapter(
       });
 
       if (error) {
-        const usernameErrorCode = classifyUsernameError(error);
-        if (usernameErrorCode === 'USERNAME_LOCKED') {
+        const signUpErrorCode = classifySignUpError(error);
+        if (signUpErrorCode === 'USERNAME_LOCKED') {
           return {
             ok: false,
             message: 'This username is permanently locked and cannot be reused.',
             errorCode: 'USERNAME_LOCKED',
           };
         }
-        if (usernameErrorCode === 'USERNAME_TAKEN') {
+        if (signUpErrorCode === 'USERNAME_TAKEN') {
           return {
             ok: false,
             message: 'This username is taken. Please choose another.',
             errorCode: 'USERNAME_TAKEN',
+          };
+        }
+        if (signUpErrorCode === 'EMAIL_EXISTS') {
+          return {
+            ok: false,
+            message: `If ${normalizedEmail} is correct, check your email or use Sign in / Password reset to access your account.`,
+            errorCode: 'EMAIL_EXISTS',
           };
         }
 
@@ -257,9 +298,18 @@ export function createSupabaseAuthAdapter(
         };
       }
 
+      // Supabase returns a 200 response with empty identities when email enumeration protection is active.
+      if (hasObfuscatedExistingUser(data?.user)) {
+        return {
+          ok: false,
+          message: `If ${normalizedEmail} is correct, check your email or use Sign in / Password reset to access your account.`,
+          errorCode: 'EMAIL_EXISTS',
+        };
+      }
+
       return {
         ok: true,
-        message: 'Registration complete. Check your inbox to verify your email.',
+        message: `Account created for ${normalizedEmail}. Check your inbox to verify your email, then sign in.`,
       };
     },
 

@@ -62,7 +62,7 @@ npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git
 Or pin a tag/commit:
 
 ```bash
-npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.7
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.8
 
 ```
 
@@ -71,7 +71,7 @@ Or with a branch/tag in `package.json`:
 ```json
 {
   "dependencies": {
-    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.7"
+    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.8"
   }
 }
 ```

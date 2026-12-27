@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 export type AuthViewMode = 'login' | 'register' | 'forgot-password';
 export type UsernameAvailabilityReason = 'taken' | 'reserved' | 'invalid' | 'unavailable';
-export type AuthErrorCode = 'AUTH_NOT_CONFIGURED' | 'AUTH_SIGN_IN_FAILED' | 'AUTH_SIGN_UP_FAILED' | 'AUTH_RESET_FAILED' | 'AUTH_SIGN_OUT_FAILED' | 'USERNAME_TAKEN' | 'USERNAME_LOCKED' | (string & {});
+export type AuthErrorCode = 'AUTH_NOT_CONFIGURED' | 'AUTH_SIGN_IN_FAILED' | 'AUTH_SIGN_UP_FAILED' | 'AUTH_RESET_FAILED' | 'AUTH_SIGN_OUT_FAILED' | 'EMAIL_EXISTS' | 'USERNAME_TAKEN' | 'USERNAME_LOCKED' | (string & {});
 export interface UsernameValidationResult {
     ok: boolean;
     normalized: string;

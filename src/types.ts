@@ -11,6 +11,7 @@ export type AuthErrorCode =
   | 'AUTH_SIGN_UP_FAILED'
   | 'AUTH_RESET_FAILED'
   | 'AUTH_SIGN_OUT_FAILED'
+  | 'EMAIL_EXISTS'
   | 'USERNAME_TAKEN'
   | 'USERNAME_LOCKED'
   | (string & {});

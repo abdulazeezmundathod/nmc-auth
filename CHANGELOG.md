@@ -2,6 +2,19 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.8] - 2026-12-27
+
+### Added
+
+- Added `EMAIL_EXISTS` to `AuthErrorCode` (`src/types.ts`) for existing/duplicate email sign-up detection.
+- Added unit tests in `src/adapters/supabase.test.ts` verifying both explicit duplicate email errors and obfuscated empty-`identities` responses map to `EMAIL_EXISTS`.
+
+### Changed
+
+- Updated `createSupabaseAuthAdapter` (`src/adapters/supabase.ts`) with `isDuplicateEmailError`, `classifySignUpError`, and `hasObfuscatedExistingUser` to guide users toward sign-in or password reset without exposing account existence details.
+- Updated `README.md` installation tags to `#v0.2.8`.
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.2.8`.
+
 ## [0.2.7] - 2026-12-27
 
 ### Fixed
