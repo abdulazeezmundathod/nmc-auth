@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-export type AuthViewMode = 'login' | 'register' | 'forgot-password';
+export type AuthViewMode = 'login' | 'register' | 'forgot-password' | 'update-password';
+export type PasswordUpdateMode = 'change' | 'recovery';
 export type UsernameAvailabilityReason = 'taken' | 'reserved' | 'invalid' | 'unavailable';
-export type AuthErrorCode = 'AUTH_NOT_CONFIGURED' | 'AUTH_SIGN_IN_FAILED' | 'AUTH_SIGN_UP_FAILED' | 'AUTH_RESET_FAILED' | 'AUTH_SIGN_OUT_FAILED' | 'EMAIL_EXISTS' | 'USERNAME_TAKEN' | 'USERNAME_LOCKED' | (string & {});
+export type AuthErrorCode = 'AUTH_NOT_CONFIGURED' | 'AUTH_SIGN_IN_FAILED' | 'AUTH_SIGN_UP_FAILED' | 'AUTH_RESET_FAILED' | 'AUTH_UPDATE_PASSWORD_FAILED' | 'AUTH_SIGN_OUT_FAILED' | 'EMAIL_EXISTS' | 'USERNAME_TAKEN' | 'USERNAME_LOCKED' | (string & {});
 export interface UsernameValidationResult {
     ok: boolean;
     normalized: string;
@@ -77,6 +78,8 @@ export interface RegisterFormProps {
     minPasswordLength?: number;
     requireUsername?: boolean;
     showUsernameField?: boolean;
+    showConfirmPassword?: boolean;
+    requireConfirmPassword?: boolean;
     autoDeriveUsernameFromEmail?: boolean;
     usernameCheckDebounceMs?: number;
     className?: string;
@@ -87,6 +90,19 @@ export interface ForgotPasswordFormProps {
     }) => Promise<AuthActionResult> | AuthActionResult;
     onBackToLogin?: () => void;
     isSubmitting?: boolean;
+    className?: string;
+}
+export interface UpdatePasswordFormProps {
+    mode?: PasswordUpdateMode;
+    requireCurrentPassword?: boolean;
+    onSubmit: (values: {
+        currentPassword?: string;
+        newPassword: string;
+    }) => Promise<AuthActionResult> | AuthActionResult;
+    onForgotPassword?: () => void;
+    onBackToLogin?: () => void;
+    isSubmitting?: boolean;
+    minPasswordLength?: number;
     className?: string;
 }
 export interface AuthFeatureFlags {
@@ -101,6 +117,7 @@ export interface NmcAuthConfig {
         login?: string;
         register?: string;
         forgotPassword?: string;
+        updatePassword?: string;
         afterLogin?: string;
     };
     passwordResetRedirectTo?: string;
@@ -117,6 +134,7 @@ export interface AuthAdapter {
     signInWithPassword(email: string, password: string): Promise<AuthActionResult>;
     signUpWithPassword(email: string, password: string, metadata?: AuthSignUpMetadata): Promise<AuthActionResult>;
     resetPasswordForEmail(email: string, redirectTo?: string): Promise<AuthActionResult>;
+    updatePassword?(newPassword: string): Promise<AuthActionResult>;
     signOut(): Promise<AuthActionResult>;
 }
 //# sourceMappingURL=types.d.ts.map

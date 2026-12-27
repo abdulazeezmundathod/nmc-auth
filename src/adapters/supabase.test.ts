@@ -16,10 +16,16 @@ function createMockSupabase(options: {
     user_metadata?: Record<string, unknown>;
     app_metadata?: Record<string, unknown>;
   } | null;
+  signUpUser?: {
+    id: string;
+    identities?: Array<Record<string, unknown>>;
+  } | null;
   signInError?: { code?: string; message: string } | null;
   signUpError?: { code?: string; message: string } | null;
+  updateUserError?: { code?: string; message: string } | null;
   signOutError?: { code?: string; message: string } | null;
   onSignUp?: (call: SignUpCall) => void;
+  onUpdateUser?: (attributes: { password?: string }) => void;
 }) {
   let authStateCallback: ((event: string, session: unknown) => void) | undefined;
   let unsubscribed = false;
@@ -58,10 +64,22 @@ function createMockSupabase(options: {
       },
       async signUp(call: SignUpCall) {
         options.onSignUp?.(call);
-        return { error: options.signUpError ?? null };
+        return {
+          data: {
+            user:
+              options.signUpUser !== undefined
+                ? options.signUpUser
+                : { id: 'new-user-1', identities: [{ id: 'identity-1' }] },
+          },
+          error: options.signUpError ?? null,
+        };
       },
       async resetPasswordForEmail() {
         return { error: null };
+      },
+      async updateUser(attributes: { password?: string }) {
+        options.onUpdateUser?.(attributes);
+        return { error: options.updateUserError ?? null };
       },
       async signOut() {
         return { error: options.signOutError ?? null };
@@ -92,6 +110,10 @@ describe('createSupabaseAuthAdapter', () => {
     const signUp = await adapter.signUpWithPassword('a@example.com', 'secret123');
     assert.equal(signUp.ok, false);
     assert.equal(signUp.errorCode, 'AUTH_NOT_CONFIGURED');
+
+    const updateResult = await adapter.updatePassword?.('new-secret123');
+    assert.equal(updateResult?.ok, false);
+    assert.equal(updateResult?.errorCode, 'AUTH_NOT_CONFIGURED');
   });
 
   it('hydrates missing displayName and username via resolveProfileFallback', async () => {
@@ -158,6 +180,36 @@ describe('createSupabaseAuthAdapter', () => {
     assert.equal(capturedCall?.options?.data?.username, 'azeez.dev_01');
   });
 
+  it('maps duplicate email errors and obfuscated empty identities to EMAIL_EXISTS', async () => {
+    const explicitDuplicate = createSupabaseAuthAdapter(
+      createMockSupabase({
+        signUpError: {
+          code: 'email_exists',
+          message: 'A user with this email address has already been registered',
+        },
+      }).client
+    );
+    const explicitResult = await explicitDuplicate.signUpWithPassword(
+      'existing@example.com',
+      'secret123'
+    );
+    assert.equal(explicitResult.ok, false);
+    assert.equal(explicitResult.errorCode, 'EMAIL_EXISTS');
+    assert.match(explicitResult.message ?? '', /existing@example\.com/);
+
+    const obfuscatedDuplicate = createSupabaseAuthAdapter(
+      createMockSupabase({
+        signUpUser: { id: 'existing-user-id', identities: [] },
+      }).client
+    );
+    const obfuscatedResult = await obfuscatedDuplicate.signUpWithPassword(
+      'existing@example.com',
+      'secret123'
+    );
+    assert.equal(obfuscatedResult.ok, false);
+    assert.equal(obfuscatedResult.errorCode, 'EMAIL_EXISTS');
+  });
+
   it('maps unique username violations to USERNAME_TAKEN', async () => {
     const { client } = createMockSupabase({
       signUpError: {
@@ -207,6 +259,28 @@ describe('createSupabaseAuthAdapter', () => {
     });
     assert.equal(pgResult.ok, false);
     assert.equal(pgResult.errorCode, 'USERNAME_LOCKED');
+  });
+
+  it('updates password via supabase.auth.updateUser and maps errors', async () => {
+    let updatedPassword: string | undefined;
+    const { client } = createMockSupabase({
+      onUpdateUser(attributes) {
+        updatedPassword = attributes.password;
+      },
+    });
+
+    const adapter = createSupabaseAuthAdapter(client);
+    const okResult = await adapter.updatePassword?.('next-secret123');
+    assert.equal(okResult?.ok, true);
+    assert.equal(updatedPassword, 'next-secret123');
+
+    const failingClient = createMockSupabase({
+      updateUserError: { message: 'Weak password' },
+    }).client;
+    const failingAdapter = createSupabaseAuthAdapter(failingClient);
+    const failResult = await failingAdapter.updatePassword?.('123');
+    assert.equal(failResult?.ok, false);
+    assert.equal(failResult?.errorCode, 'AUTH_UPDATE_PASSWORD_FAILED');
   });
 
   it('maps sign-in and sign-out errors and unsubscribes auth listener', async () => {

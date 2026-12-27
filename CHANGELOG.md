@@ -2,6 +2,24 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.9] - 2026-12-27
+
+### Added
+
+- Added `PasswordInput` (`src/ui/PasswordInput.tsx`) with accessible show/hide toggle (`aria-label`, `aria-pressed`) and `data-nmc-auth` hooks.
+- Added `UpdatePasswordForm` (`src/ui/UpdatePasswordForm.tsx`) supporting both `change` (with current password and a `Forgot password?` link on the right side of the label) and `recovery` modes.
+- Added `validatePasswordInput` (`src/ui/passwordValidation.ts`) and unit tests (`src/ui/passwordValidation.test.ts`), wired into `package.json`'s `test` script.
+- Added optional `updatePassword` method to `AuthAdapter` (`src/types.ts`), implemented in `createSupabaseAuthAdapter` (`src/adapters/supabase.ts`), with `AUTH_UPDATE_PASSWORD_FAILED` error code and unit tests in `src/adapters/supabase.test.ts`.
+- Added `showConfirmPassword` / `requireConfirmPassword` props to `RegisterForm` and confirm password validation.
+- Added `label-row`, `password-field`, `password-input`, and `password-toggle` base rules in `src/styles.css`.
+
+### Changed
+
+- Updated `LoginForm` and `RegisterForm` to use `PasswordInput` with show/hide password toggles.
+- Updated `src/ui/index.ts` and `src/index.ts` to export `PasswordInput`, `UpdatePasswordForm`, `validatePasswordInput`, and related types.
+- Updated `README.md` installation tags to `#v0.2.9` and documented `UpdatePasswordForm` usage.
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.2.9`.
+
 ## [0.2.8] - 2026-12-27
 
 ### Added

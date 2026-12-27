@@ -12,6 +12,8 @@ import {
   normalizeUsername,
   validateUsernameFormat,
 } from '../utils/username.js';
+import { PasswordInput } from './PasswordInput.js';
+import { validatePasswordInput } from './passwordValidation.js';
 
 type UsernameCheckState =
   | { status: 'idle' }
@@ -39,6 +41,8 @@ export function RegisterForm({
   minPasswordLength = 6,
   requireUsername = false,
   showUsernameField = true,
+  showConfirmPassword = true,
+  requireConfirmPassword,
   autoDeriveUsernameFromEmail = true,
   usernameCheckDebounceMs = 400,
   className = '',
@@ -47,6 +51,7 @@ export function RegisterForm({
   const emailId = useId();
   const usernameId = useId();
   const passwordId = useId();
+  const confirmPasswordId = useId();
   const usernameStatusId = useId();
 
   const emailInputRef = useRef<HTMLInputElement | null>(null);
@@ -54,10 +59,14 @@ export function RegisterForm({
   const hasEditedUsernameRef = useRef(false);
   const checkRequestIdRef = useRef(0);
 
+  const shouldShowConfirm = showConfirmPassword;
+  const shouldRequireConfirm = requireConfirmPassword ?? shouldShowConfirm;
+
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -235,10 +244,19 @@ export function RegisterForm({
       : '';
     const trimmedName = displayName.trim();
 
-    if (!trimmedName || !effectiveEmail || password.length < minPasswordLength) {
-      setError(
-        `Enter your name, valid email, and a password (min ${minPasswordLength} characters).`
-      );
+    if (!trimmedName || !effectiveEmail) {
+      setError('Display name and email are required.');
+      return;
+    }
+
+    const passwordValidation = validatePasswordInput({
+      password,
+      confirmPassword,
+      minPasswordLength,
+      requireConfirmPassword: shouldRequireConfirm,
+    });
+    if (!passwordValidation.ok) {
+      setError(passwordValidation.message ?? 'Invalid password.');
       return;
     }
 
@@ -399,17 +417,33 @@ export function RegisterForm({
         <label htmlFor={passwordId} data-nmc-auth="label">
           Password
         </label>
-        <input
+        <PasswordInput
           id={passwordId}
           name="password"
-          type="password"
           autoComplete="new-password"
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          data-nmc-auth="input"
         />
       </div>
+
+      {shouldShowConfirm && (
+        <div data-nmc-auth="field">
+          <label htmlFor={confirmPasswordId} data-nmc-auth="label">
+            Confirm password
+          </label>
+          <PasswordInput
+            id={confirmPasswordId}
+            name="confirmPassword"
+            autoComplete="new-password"
+            required={shouldRequireConfirm}
+            showLabel="Show confirm password"
+            hideLabel="Hide confirm password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+          />
+        </div>
+      )}
 
       {error && (
         <p role="alert" data-nmc-auth="error">

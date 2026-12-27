@@ -1,5 +1,5 @@
 export { createSupabaseAuthAdapter } from './adapters/supabase.js';
-export { AuthProvider, ForgotPasswordForm, LoginForm, RegisterForm, useAuth, type AuthContextValue, } from './ui/index.js';
+export { AuthProvider, ForgotPasswordForm, LoginForm, PasswordInput, RegisterForm, UpdatePasswordForm, useAuth, validatePasswordInput, type AuthContextValue, type PasswordInputProps, type PasswordValidationInput, type PasswordValidationResult, } from './ui/index.js';
 export { DEFAULT_MAX_USERNAME_LENGTH, DEFAULT_MIN_USERNAME_LENGTH, RESERVED_USERNAMES, deriveUsernameFromEmail, normalizeUsername, validateUsernameFormat, } from './utils/username.js';
-export type { AuthActionResult, AuthAdapter, AuthErrorCode, AuthFeatureFlags, AuthProviderProps, AuthSession, AuthSignUpMetadata, AuthUser, AuthViewMode, ForgotPasswordFormProps, LoginFormProps, NmcAuthConfig, ProfileFallbackRecord, RegisterFormProps, SupabaseAuthAdapterOptions, UsernameAvailabilityReason, UsernameAvailabilityResult, UsernameChangeAuditEntry, UsernameValidationResult, } from './types.js';
+export type { AuthActionResult, AuthAdapter, AuthErrorCode, AuthFeatureFlags, AuthProviderProps, AuthSession, AuthSignUpMetadata, AuthUser, AuthViewMode, ForgotPasswordFormProps, LoginFormProps, NmcAuthConfig, PasswordUpdateMode, ProfileFallbackRecord, RegisterFormProps, SupabaseAuthAdapterOptions, UpdatePasswordFormProps, UsernameAvailabilityReason, UsernameAvailabilityResult, UsernameChangeAuditEntry, UsernameValidationResult, } from './types.js';
 //# sourceMappingURL=index.d.ts.map

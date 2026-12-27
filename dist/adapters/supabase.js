@@ -105,6 +105,9 @@ function createUnconfiguredAuthAdapter() {
         async resetPasswordForEmail() {
             return unavailableError;
         },
+        async updatePassword() {
+            return unavailableError;
+        },
         async signOut() {
             return { ok: true, message: 'Signed out.' };
         },
@@ -249,6 +252,20 @@ export function createSupabaseAuthAdapter(supabase, defaultRedirectToOrOptions) 
             return {
                 ok: true,
                 message: 'Password reset link sent to your email.',
+            };
+        },
+        async updatePassword(newPassword) {
+            const { error } = await supabase.auth.updateUser({ password: newPassword });
+            if (error) {
+                return {
+                    ok: false,
+                    message: error.message,
+                    errorCode: error.code ?? 'AUTH_UPDATE_PASSWORD_FAILED',
+                };
+            }
+            return {
+                ok: true,
+                message: 'Password updated successfully.',
             };
         },
         async signOut() {

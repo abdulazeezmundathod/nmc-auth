@@ -1,11 +1,11 @@
 # NMC Authentication (@nmc/nmc-auth)
 
-Package-ready authentication types, Supabase adapter, username utilities, React context provider, optional CSS theme variables (`./styles.css`), and optional React + TypeScript + Vite + Tailwind CSS UI components (`LoginForm`, `RegisterForm`, `ForgotPasswordForm`, `AuthProvider`, `useAuth`).
+Package-ready authentication types, Supabase adapter, username utilities, React context provider, optional CSS theme variables (`./styles.css`), and optional React + TypeScript + Vite + Tailwind CSS UI components (`LoginForm`, `RegisterForm`, `ForgotPasswordForm`, `UpdatePasswordForm`, `PasswordInput`, `AuthProvider`, `useAuth`).
 
 ## Package Scope
 
-- **Core & Adapter (`.` / `./adapters/supabase` / `./types` / `./utils/username`)**: Session mapping, `AuthAdapter` contract, `NmcAuthConfig`, TypeScript types, `createSupabaseAuthAdapter` (with `USERNAME_TAKEN` and `USERNAME_LOCKED` error mapping, plus optional `resolveProfileFallback`), and username normalization/validation helpers.
-- **Optional UI (`./ui` / `./styles.css`)**: `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`, and CSS-variable-backed base styles with `data-nmc-auth` hooks.
+- **Core & Adapter (`.` / `./adapters/supabase` / `./types` / `./utils/username`)**: Session mapping, `AuthAdapter` contract (including optional `updatePassword`), `NmcAuthConfig`, TypeScript types, `createSupabaseAuthAdapter` (with `EMAIL_EXISTS`, `USERNAME_TAKEN`, and `USERNAME_LOCKED` error mapping, plus optional `resolveProfileFallback`), and username normalization/validation helpers.
+- **Optional UI (`./ui` / `./styles.css`)**: `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm` (with confirm password), `ForgotPasswordForm`, `UpdatePasswordForm` (`change` and `recovery` modes), `PasswordInput` (show/hide toggle), `validatePasswordInput`, and CSS-variable-backed base styles with `data-nmc-auth` hooks.
 - **Not included in client bundle**: Database migrations, RLS policies, username registry/audit RPCs, and privileged server/Edge actions (such as user deletion or role assignment).
 
 ## Structure
@@ -23,7 +23,11 @@ packages/nmc-auth/
 │   │   ├── ForgotPasswordForm.tsx
 │   │   ├── index.ts
 │   │   ├── LoginForm.tsx
-│   │   └── RegisterForm.tsx
+│   │   ├── PasswordInput.tsx
+│   │   ├── passwordValidation.test.ts
+│   │   ├── passwordValidation.ts
+│   │   ├── RegisterForm.tsx
+│   │   └── UpdatePasswordForm.tsx
 │   ├── utils/
 │   │   ├── username.test.ts
 │   │   └── username.ts
@@ -62,7 +66,7 @@ npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git
 Or pin a tag/commit:
 
 ```bash
-npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.8
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.9
 
 ```
 
@@ -71,7 +75,7 @@ Or with a branch/tag in `package.json`:
 ```json
 {
   "dependencies": {
-    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.8"
+    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.9"
   }
 }
 ```
@@ -84,8 +88,8 @@ Or with a branch/tag in `package.json`:
 
 ## Subpath Exports
 
-- `@nmc/nmc-auth` — Public exports (adapter, UI helpers, username utilities, TypeScript types)
-- `@nmc/nmc-auth/ui` — `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`
+- `@nmc/nmc-auth` — Public exports (adapter, UI helpers, password validation, username utilities, TypeScript types)
+- `@nmc/nmc-auth/ui` — `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`, `UpdatePasswordForm`, `PasswordInput`, `validatePasswordInput`
 - `@nmc/nmc-auth/adapters/supabase` — `createSupabaseAuthAdapter`
 - `@nmc/nmc-auth/types` — Auth TypeScript types and interfaces
 - `@nmc/nmc-auth/utils/username` — `deriveUsernameFromEmail`, `normalizeUsername`, `validateUsernameFormat`, `RESERVED_USERNAMES`
@@ -103,7 +107,9 @@ import {
   ForgotPasswordForm,
   LoginForm,
   RegisterForm,
+  UpdatePasswordForm,
   useAuth,
+  type AuthAdapter,
   type AuthViewMode,
   type NmcAuthConfig,
   type UsernameAvailabilityResult,
@@ -136,7 +142,7 @@ function isUsernameAvailabilityResult(
   );
 }
 
-function AuthScreen() {
+function AuthScreen({ adapter }: { adapter: AuthAdapter }) {
   const { user, session, loading, signIn, signUp, resetPassword, signOut } = useAuth();
   const [view, setView] = useState<AuthViewMode>('login');
 
@@ -153,6 +159,32 @@ function AuthScreen() {
         <button type="button" onClick={() => void signOut()}>
           Sign out
         </button>
+
+        <UpdatePasswordForm
+          mode="change"
+          onForgotPassword={() => setView('forgot-password')}
+          onSubmit={async ({ currentPassword, newPassword }) => {
+            if (!user.email || !currentPassword) {
+              return { ok: false, message: 'Current password is required.' };
+            }
+
+            // Re-authenticate intentionally before updating password; note that a failed
+            // updateUser call after signIn can still emit auth state events.
+            const verified = await signIn(user.email, currentPassword);
+            if (!verified.ok) {
+              return { ok: false, message: 'Current password is incorrect.' };
+            }
+
+            if (!adapter.updatePassword) {
+              return {
+                ok: false,
+                message: 'Password updates are not supported by this adapter.',
+              };
+            }
+
+            return adapter.updatePassword(newPassword);
+          }}
+        />
       </div>
     );
   }
@@ -162,6 +194,7 @@ function AuthScreen() {
       <RegisterForm
         autoDeriveUsernameFromEmail={true}
         requireUsername={AUTH_CONFIG.features.requireUsername}
+        showConfirmPassword={true}
         usernameCheckDebounceMs={400}
         onCheckUsername={async (username): Promise<UsernameAvailabilityResult> => {
           const { data, error } = await supabase.rpc('check_username_availability', {
@@ -183,6 +216,10 @@ function AuthScreen() {
             display_name: displayName,
             ...(username ? { username } : {}),
           });
+
+          if (!result.ok && result.errorCode === 'EMAIL_EXISTS') {
+            return result;
+          }
 
           if (!result.ok && result.errorCode === 'USERNAME_LOCKED') {
             return {
@@ -210,15 +247,34 @@ function AuthScreen() {
   if (view === 'forgot-password') {
     return (
       <ForgotPasswordForm
-        onSubmit={async (email) => resetPassword(email)}
+        onSubmit={async ({ email }) => resetPassword(email)}
         onBackToLogin={() => setView('login')}
+      />
+    );
+  }
+
+  if (view === 'update-password') {
+    return (
+      <UpdatePasswordForm
+        mode="recovery"
+        onBackToLogin={() => setView('login')}
+        onSubmit={async ({ newPassword }) => {
+          if (!adapter.updatePassword) {
+            return {
+              ok: false,
+              message: 'Password updates are not supported by this adapter.',
+            };
+          }
+
+          return adapter.updatePassword(newPassword);
+        }}
       />
     );
   }
 
   return (
     <LoginForm
-      onSubmit={async (email, password) => signIn(email, password)}
+      onSubmit={async ({ email, password }) => signIn(email, password)}
       onSwitchToRegister={() => setView('register')}
       onSwitchToForgotPassword={() => setView('forgot-password')}
     />
@@ -243,7 +299,7 @@ export function App() {
 
   return (
     <AuthProvider adapter={adapter} config={AUTH_CONFIG}>
-      <AuthScreen />
+      <AuthScreen adapter={adapter} />
     </AuthProvider>
   );
 }
