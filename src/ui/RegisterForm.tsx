@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type SyntheticEvent,
+} from 'react';
 import type { RegisterFormProps, UsernameAvailabilityResult } from '../types.js';
 import {
   deriveUsernameFromEmail,
@@ -16,6 +23,13 @@ type UsernameCheckState =
       message: string;
       suggestions: string[];
     };
+
+function deriveUsernameCandidate(emailOrUsername: string): string {
+  const withoutDomain = emailOrUsername.includes('@')
+    ? (emailOrUsername.split('@')[0] ?? '')
+    : emailOrUsername;
+  return deriveUsernameFromEmail(`${withoutDomain}@local.invalid`);
+}
 
 export function RegisterForm({
   onSubmit,
@@ -35,6 +49,8 @@ export function RegisterForm({
   const passwordId = useId();
   const usernameStatusId = useId();
 
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const usernameInputRef = useRef<HTMLInputElement | null>(null);
   const hasEditedUsernameRef = useRef(false);
   const checkRequestIdRef = useRef(0);
 
@@ -51,6 +67,54 @@ export function RegisterForm({
 
   const loading = isSubmitting || busy;
 
+  const syncDerivedUsernameFromEmail = useCallback(
+    (nextEmail: string) => {
+      if (
+        !showUsernameField ||
+        !autoDeriveUsernameFromEmail ||
+        hasEditedUsernameRef.current
+      ) {
+        return;
+      }
+
+      const derived = deriveUsernameCandidate(nextEmail);
+      setUsername((prev) => (prev === derived ? prev : derived));
+    },
+    [autoDeriveUsernameFromEmail, showUsernameField]
+  );
+
+  const reconcileDomAutofill = useCallback(() => {
+    const domEmail = emailInputRef.current?.value;
+    if (typeof domEmail === 'string' && domEmail !== email) {
+      setEmail(domEmail);
+      syncDerivedUsernameFromEmail(domEmail);
+    }
+
+    if (!showUsernameField) {
+      return;
+    }
+
+    const domUsername = usernameInputRef.current?.value;
+    if (typeof domUsername === 'string' && domUsername !== username) {
+      if (domUsername.includes('@') && !hasEditedUsernameRef.current) {
+        setUsername(deriveUsernameCandidate(domUsername));
+      } else {
+        setUsername(domUsername);
+      }
+    }
+  }, [email, showUsernameField, syncDerivedUsernameFromEmail, username]);
+
+  // Reconcile browser autofill values that populate inputs without firing React onChange immediately.
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(reconcileDomAutofill);
+    const timerId = window.setTimeout(reconcileDomAutofill, 150);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [reconcileDomAutofill]);
+
   useEffect(() => {
     if (!showUsernameField) {
       setUsernameCheck({ status: 'idle' });
@@ -64,7 +128,10 @@ export function RegisterForm({
       return;
     }
 
-    const validation = validateUsernameFormat(trimmed);
+    const candidate = trimmed.includes('@')
+      ? deriveUsernameCandidate(trimmed)
+      : trimmed;
+    const validation = validateUsernameFormat(candidate);
     if (!validation.ok) {
       checkRequestIdRef.current += 1;
       setUsernameCheck({
@@ -91,7 +158,7 @@ export function RegisterForm({
           validation.normalized
         );
 
-        // Ignore stale async responses from earlier keystrokes.
+        // Ignore stale async responses from earlier keystrokes or autofill passes.
         if (checkRequestIdRef.current !== requestId) {
           return;
         }
@@ -140,19 +207,15 @@ export function RegisterForm({
 
   const handleEmailChange = (nextEmail: string) => {
     setEmail(nextEmail);
-
-    if (
-      showUsernameField &&
-      autoDeriveUsernameFromEmail &&
-      !hasEditedUsernameRef.current
-    ) {
-      setUsername(deriveUsernameFromEmail(nextEmail));
-    }
+    syncDerivedUsernameFromEmail(nextEmail);
   };
 
   const handleUsernameChange = (nextUsername: string) => {
-    hasEditedUsernameRef.current = nextUsername.trim().length > 0;
-    setUsername(nextUsername);
+    const cleaned = nextUsername.includes('@')
+      ? deriveUsernameCandidate(nextUsername)
+      : nextUsername;
+    hasEditedUsernameRef.current = cleaned.trim().length > 0;
+    setUsername(cleaned);
   };
 
   const handleSelectSuggestion = (suggestion: string) => {
@@ -166,11 +229,13 @@ export function RegisterForm({
     setError(null);
     setStatusMessage(null);
 
+    const effectiveEmail = (emailInputRef.current?.value ?? email).trim();
+    const effectiveUsernameRaw = showUsernameField
+      ? (usernameInputRef.current?.value ?? username).trim()
+      : '';
     const trimmedName = displayName.trim();
-    const trimmedEmail = email.trim();
-    const trimmedUsername = username.trim();
 
-    if (!trimmedName || !trimmedEmail || password.length < minPasswordLength) {
+    if (!trimmedName || !effectiveEmail || password.length < minPasswordLength) {
       setError(
         `Enter your name, valid email, and a password (min ${minPasswordLength} characters).`
       );
@@ -179,8 +244,11 @@ export function RegisterForm({
 
     let normalizedUsername: string | undefined;
 
-    if (showUsernameField && trimmedUsername) {
-      const validation = validateUsernameFormat(trimmedUsername);
+    if (showUsernameField && effectiveUsernameRaw) {
+      const candidate = effectiveUsernameRaw.includes('@')
+        ? deriveUsernameCandidate(effectiveUsernameRaw)
+        : effectiveUsernameRaw;
+      const validation = validateUsernameFormat(candidate);
       if (!validation.ok) {
         setError(validation.message ?? 'Please enter a valid username.');
         return;
@@ -211,7 +279,7 @@ export function RegisterForm({
       const result = await onSubmit({
         displayName: trimmedName,
         username: normalizedUsername,
-        email: trimmedEmail,
+        email: effectiveEmail,
         password,
       });
 
@@ -250,6 +318,7 @@ export function RegisterForm({
           Email
         </label>
         <input
+          ref={emailInputRef}
           id={emailId}
           name="email"
           type="email"
@@ -257,6 +326,8 @@ export function RegisterForm({
           required
           value={email}
           onChange={(e) => handleEmailChange(e.target.value)}
+          onInput={(e) => handleEmailChange(e.currentTarget.value)}
+          onBlur={reconcileDomAutofill}
           data-nmc-auth="input"
         />
       </div>
@@ -267,6 +338,7 @@ export function RegisterForm({
             Username{requireUsername ? '' : ' (optional)'}
           </label>
           <input
+            ref={usernameInputRef}
             id={usernameId}
             name="username"
             type="text"
@@ -277,6 +349,8 @@ export function RegisterForm({
             }
             value={username}
             onChange={(e) => handleUsernameChange(e.target.value)}
+            onInput={(e) => handleUsernameChange(e.currentTarget.value)}
+            onBlur={reconcileDomAutofill}
             data-nmc-auth="input"
           />
 

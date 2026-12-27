@@ -2,6 +2,19 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.7] - 2026-12-27
+
+### Fixed
+
+- Updated `RegisterForm` (`src/ui/RegisterForm.tsx`) to reconcile browser autofill values via `requestAnimationFrame`, timeout, `onInput`, and `onBlur` hooks so auto-filled emails derive clean usernames reliably.
+- Added `deriveUsernameCandidate` to strip `@domain` before deriving/validating usernames, preventing full email addresses from leaking into the username field or availability checks on paste/autofill.
+- Reconciled DOM input refs inside `handleSubmit` to avoid submitting stale React state.
+
+### Changed
+
+- Updated `README.md` installation tags to `#v0.2.7`.
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.2.7`.
+
 ## [0.2.6] - 2026-12-26
 
 ### Fixed
