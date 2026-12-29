@@ -6,10 +6,17 @@ import {
   deriveUsernameFromEmail,
   normalizeUsername,
   RESERVED_USERNAMES,
+  stripLeadingAt,
   validateUsernameFormat,
 } from './username.js';
 
 describe('username utilities', () => {
+  it('strips a single leading @ while preserving email addresses', () => {
+    assert.equal(stripLeadingAt('@alice_dev'), 'alice_dev');
+    assert.equal(stripLeadingAt('  @alice.dev  '), 'alice.dev');
+    assert.equal(stripLeadingAt('alice@example.com'), 'alice@example.com');
+  });
+
   it('normalizes usernames while preserving internal separators and edge bounds', () => {
     assert.equal(normalizeUsername('  Rahul.Dev_01  '), 'rahul.dev_01');
     assert.equal(normalizeUsername('__Admin__'), 'admin');
@@ -22,6 +29,10 @@ describe('username utilities', () => {
   it('strips ASCII control characters and whitespace during normalization', () => {
     assert.equal(normalizeUsername('\u0000rahul\u001f_dev\u007f'), 'rahul_dev');
     assert.equal(normalizeUsername('\u0007\u000b\u000c'), '');
+  });
+
+  it('normalizes NFKC compatibility characters before filtering', () => {
+    assert.equal(normalizeUsername('Ｒａｈｕｌ_01'), 'rahul_01');
   });
 
   it('derives usernames from email local parts and enforces max length', () => {
@@ -59,11 +70,17 @@ describe('username utilities', () => {
       assert.equal(reservedResult.reason, 'reserved');
     }
 
-    const customReservedResult = validateUsernameFormat('staff_handle', {
+    const customArrayReserved = validateUsernameFormat('staff_handle', {
       reservedNames: ['Staff_Handle'],
     });
-    assert.equal(customReservedResult.ok, false);
-    assert.equal(customReservedResult.reason, 'reserved');
+    assert.equal(customArrayReserved.ok, false);
+    assert.equal(customArrayReserved.reason, 'reserved');
+
+    const customSetReserved = validateUsernameFormat('ops_team', {
+      reservedNames: new Set(['  OPS_TEAM  ']),
+    });
+    assert.equal(customSetReserved.ok, false);
+    assert.equal(customSetReserved.reason, 'reserved');
 
     const customLengthResult = validateUsernameFormat('ab', {
       minLength: 2,

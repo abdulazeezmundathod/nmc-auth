@@ -9,3 +9,9 @@ export {
   type PasswordValidationInput,
   type PasswordValidationResult,
 } from './passwordValidation.js';
+export type {
+  ForgotPasswordFormProps,
+  LoginFormProps,
+  RegisterFormProps,
+  UpdatePasswordFormProps,
+} from '../types.js';

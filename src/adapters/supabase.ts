@@ -6,19 +6,44 @@ import type {
   AuthSession,
   AuthSignUpMetadata,
   SupabaseAuthAdapterOptions,
+  UsernameChangeInput,
+  UsernameChangeResult,
 } from '../types.js';
-import { normalizeUsername } from '../utils/username.js';
+import {
+  DEFAULT_MAX_USERNAME_LENGTH,
+  DEFAULT_MIN_USERNAME_LENGTH,
+  normalizeUsername,
+  stripLeadingAt,
+} from '../utils/username.js';
+
+interface RawSupabaseUser {
+  id: string;
+  email?: string | null;
+  new_email?: string | null;
+  user_metadata?: Record<string, unknown>;
+  app_metadata?: Record<string, unknown>;
+}
 
 interface RawSupabaseSession {
   access_token: string;
   refresh_token?: string;
   expires_at?: number;
-  user: {
-    id: string;
-    email?: string | null;
-    user_metadata?: Record<string, unknown>;
-    app_metadata?: Record<string, unknown>;
-  };
+  user: RawSupabaseUser;
+}
+
+const GENERIC_LOGIN_FAILURE_MESSAGE = 'Invalid login credentials.';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isRawSupabaseSession(value: unknown): value is RawSupabaseSession {
+  if (!isRecord(value)) return false;
+  if (typeof value.access_token !== 'string' || !value.access_token) return false;
+  if (!isRecord(value.user) || typeof value.user.id !== 'string' || !value.user.id) {
+    return false;
+  }
+  return true;
 }
 
 function normalizeOptionalString(value: unknown): string | undefined {
@@ -30,8 +55,23 @@ function normalizeOptionalString(value: unknown): string | undefined {
 function mapUsername(value: unknown): string | undefined {
   const raw = normalizeOptionalString(value);
   if (!raw) return undefined;
-  const normalized = normalizeUsername(raw);
+  const normalized = normalizeUsername(stripLeadingAt(raw));
   return normalized.length > 0 ? normalized : raw.toLowerCase();
+}
+
+function isEmailIdentifier(value: string): boolean {
+  const atIndex = value.indexOf('@');
+  if (atIndex <= 0) return false;
+  const domain = value.slice(atIndex + 1);
+  return domain.includes('.') && !domain.includes('@');
+}
+
+function isLikelyUsernameIdentifier(normalizedUsername: string): boolean {
+  return (
+    normalizedUsername.length >= DEFAULT_MIN_USERNAME_LENGTH &&
+    normalizedUsername.length <= DEFAULT_MAX_USERNAME_LENGTH &&
+    /^[a-z0-9._-]+$/.test(normalizedUsername)
+  );
 }
 
 function isDuplicateEmailError(error: { code?: string; message?: string }): boolean {
@@ -65,7 +105,7 @@ function classifySignUpError(error: {
     return 'USERNAME_LOCKED';
   }
 
-  // PostgreSQL 23505 (unique_violation) and Supabase/PostgREST duplicate indicators.
+  // Detect unique constraint violations across PostgreSQL and Supabase/PostgREST errors.
   const isUniqueViolation =
     code === '23505' ||
     code === 'USER_ALREADY_EXISTS' ||
@@ -100,19 +140,28 @@ function classifySignUpError(error: {
 }
 
 function hasObfuscatedExistingUser(user: unknown): boolean {
-  if (!user || typeof user !== 'object') return false;
-  const record = user as { identities?: unknown };
-  return Array.isArray(record.identities) && record.identities.length === 0;
+  if (!isRecord(user)) return false;
+  return Array.isArray(user.identities) && user.identities.length === 0;
 }
 
-function mapBaseSession(rawSession: RawSupabaseSession | null): AuthSession | null {
-  if (!rawSession) return null;
+function mapBaseSession(rawSession: unknown): AuthSession | null {
+  if (!isRawSupabaseSession(rawSession)) return null;
 
-  const roleFromApp = normalizeOptionalString(rawSession.user.app_metadata?.role);
+  const userMetadata = isRecord(rawSession.user.user_metadata)
+    ? rawSession.user.user_metadata
+    : undefined;
+  const appMetadata = isRecord(rawSession.user.app_metadata)
+    ? rawSession.user.app_metadata
+    : undefined;
+
+  const roleFromApp = normalizeOptionalString(appMetadata?.role);
   const displayName =
-    normalizeOptionalString(rawSession.user.user_metadata?.display_name) ??
-    normalizeOptionalString(rawSession.user.user_metadata?.displayName);
-  const username = mapUsername(rawSession.user.user_metadata?.username);
+    normalizeOptionalString(userMetadata?.display_name) ??
+    normalizeOptionalString(userMetadata?.displayName);
+  const username = mapUsername(userMetadata?.username);
+  const sessionPendingEmail = normalizeOptionalString(rawSession.user.new_email);
+  const pendingEmail =
+    sessionPendingEmail ?? normalizeOptionalString(userMetadata?.pending_email) ?? null;
 
   return {
     accessToken: rawSession.access_token,
@@ -122,9 +171,10 @@ function mapBaseSession(rawSession: RawSupabaseSession | null): AuthSession | nu
       id: rawSession.user.id,
       displayName: displayName ?? null,
       email: rawSession.user.email ?? null,
+      pendingEmail,
       username: username ?? null,
       role: roleFromApp,
-      metadata: rawSession.user.user_metadata,
+      metadata: userMetadata,
     },
   };
 }
@@ -140,10 +190,16 @@ function createUnconfiguredAuthAdapter(): AuthAdapter {
     async getSession() {
       return null;
     },
+    async refreshSession() {
+      return null;
+    },
     onAuthStateChange() {
       return () => {};
     },
     async signInWithPassword() {
+      return unavailableError;
+    },
+    async signInWithIdentifier() {
       return unavailableError;
     },
     async signUpWithPassword() {
@@ -153,6 +209,9 @@ function createUnconfiguredAuthAdapter(): AuthAdapter {
       return unavailableError;
     },
     async updatePassword() {
+      return unavailableError;
+    },
+    async changeUsername(): Promise<UsernameChangeResult> {
       return unavailableError;
     },
     async signOut() {
@@ -175,18 +234,18 @@ export function createSupabaseAuthAdapter(
       : (defaultRedirectToOrOptions ?? {});
 
   const hydrateSession = async (
-    rawSession: RawSupabaseSession | null
+    rawSession: unknown,
+    preferProfileOverMetadata = false
   ): Promise<AuthSession | null> => {
     const mapped = mapBaseSession(rawSession);
     if (!mapped || !options.resolveProfileFallback) {
       return mapped;
     }
 
-    const needsDisplayName = !mapped.user.displayName;
-    const needsUsername = !mapped.user.username;
-    if (!needsDisplayName && !needsUsername) {
-      return mapped;
-    }
+    const hasSessionPendingEmail = Boolean(
+      isRawSupabaseSession(rawSession) &&
+      normalizeOptionalString(rawSession.user.new_email)
+    );
 
     try {
       const profile = await options.resolveProfileFallback(mapped.user.id);
@@ -194,13 +253,24 @@ export function createSupabaseAuthAdapter(
 
       const fallbackDisplayName = normalizeOptionalString(profile.display_name);
       const fallbackUsername = mapUsername(profile.username);
+      const fallbackPendingEmail = normalizeOptionalString(profile.pending_email);
 
       return {
         ...mapped,
         user: {
           ...mapped.user,
-          displayName: mapped.user.displayName ?? fallbackDisplayName ?? null,
-          username: mapped.user.username ?? fallbackUsername ?? null,
+          displayName: preferProfileOverMetadata
+            ? (fallbackDisplayName ?? mapped.user.displayName ?? null)
+            : (mapped.user.displayName ?? fallbackDisplayName ?? null),
+          username: preferProfileOverMetadata
+            ? (fallbackUsername ?? mapped.user.username ?? null)
+            : (mapped.user.username ?? fallbackUsername ?? null),
+          // Preserve rawSession.user.new_email as authoritative when present.
+          pendingEmail: hasSessionPendingEmail
+            ? mapped.user.pendingEmail
+            : preferProfileOverMetadata
+              ? (fallbackPendingEmail ?? mapped.user.pendingEmail ?? null)
+              : (mapped.user.pendingEmail ?? fallbackPendingEmail ?? null),
         },
       };
     } catch {
@@ -208,37 +278,126 @@ export function createSupabaseAuthAdapter(
     }
   };
 
-  return {
+  const signInWithPasswordInternal = async (
+    email: string,
+    password: string,
+    maskProviderMessage = false
+  ): Promise<AuthActionResult> => {
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    });
+
+    if (error) {
+      return {
+        ok: false,
+        message: maskProviderMessage ? GENERIC_LOGIN_FAILURE_MESSAGE : error.message,
+        errorCode: maskProviderMessage
+          ? 'AUTH_SIGN_IN_FAILED'
+          : (error.code ?? 'AUTH_SIGN_IN_FAILED'),
+      };
+    }
+
+    return { ok: true, message: 'Signed in successfully.' };
+  };
+
+  const adapter: AuthAdapter = {
     async getSession() {
       const { data, error } = await supabase.auth.getSession();
       if (error) return null;
-      return hydrateSession(data.session as RawSupabaseSession | null);
+      return hydrateSession(data.session, true);
+    },
+
+    async refreshSession() {
+      const authWithRefresh = supabase.auth as {
+        refreshSession?: () => Promise<{
+          data: { session: unknown };
+          error: unknown;
+        }>;
+      };
+
+      if (authWithRefresh.refreshSession) {
+        const { data, error } = await authWithRefresh.refreshSession();
+        if (!error && data?.session) {
+          return hydrateSession(data.session, true);
+        }
+      }
+
+      const { data, error } = await supabase.auth.getSession();
+      if (error) return null;
+      return hydrateSession(data.session, true);
     },
 
     onAuthStateChange(callback) {
-      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-        void hydrateSession(session as RawSupabaseSession | null).then(callback);
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        const preferProfile =
+          event === 'INITIAL_SESSION' ||
+          event === 'SIGNED_IN' ||
+          event === 'USER_UPDATED' ||
+          event === 'TOKEN_REFRESHED';
+        void hydrateSession(session, preferProfile).then(callback);
       });
       return () => {
         data.subscription.unsubscribe();
       };
     },
 
-    async signInWithPassword(email, password): Promise<AuthActionResult> {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
+    signInWithPassword: (email, password) =>
+      signInWithPasswordInternal(email, password, false),
 
-      if (error) {
+    async signInWithIdentifier(identifier, password): Promise<AuthActionResult> {
+      const trimmed = identifier.trim();
+      if (!trimmed) {
         return {
           ok: false,
-          message: error.message,
-          errorCode: error.code ?? 'AUTH_SIGN_IN_FAILED',
+          message: GENERIC_LOGIN_FAILURE_MESSAGE,
+          errorCode: 'AUTH_SIGN_IN_FAILED',
         };
       }
 
-      return { ok: true, message: 'Signed in successfully.' };
+      if (isEmailIdentifier(trimmed)) {
+        return signInWithPasswordInternal(trimmed, password, false);
+      }
+
+      if (!options.resolveEmailForUsername) {
+        return {
+          ok: false,
+          message: 'Username sign-in is not configured for this adapter.',
+          errorCode: 'AUTH_IDENTIFIER_UNSUPPORTED',
+        };
+      }
+
+      const normalizedUsername = normalizeUsername(stripLeadingAt(trimmed));
+      if (!normalizedUsername || !isLikelyUsernameIdentifier(normalizedUsername)) {
+        return {
+          ok: false,
+          message: GENERIC_LOGIN_FAILURE_MESSAGE,
+          errorCode: 'AUTH_SIGN_IN_FAILED',
+        };
+      }
+
+      let resolvedEmail: string | null = null;
+      try {
+        resolvedEmail = await options.resolveEmailForUsername(normalizedUsername);
+      } catch {
+        // Mask lookup failures to prevent account enumeration.
+        return {
+          ok: false,
+          message: GENERIC_LOGIN_FAILURE_MESSAGE,
+          errorCode: 'AUTH_SIGN_IN_FAILED',
+        };
+      }
+
+      const normalizedEmail = normalizeOptionalString(resolvedEmail);
+      if (!normalizedEmail) {
+        return {
+          ok: false,
+          message: GENERIC_LOGIN_FAILURE_MESSAGE,
+          errorCode: 'AUTH_SIGN_IN_FAILED',
+        };
+      }
+
+      return signInWithPasswordInternal(normalizedEmail, password, true);
     },
 
     async signUpWithPassword(
@@ -246,7 +405,7 @@ export function createSupabaseAuthAdapter(
       password,
       metadata?: AuthSignUpMetadata
     ): Promise<AuthActionResult> {
-      const normalizedEmail = email.trim();
+      const normalizedEmail = email.trim().toLowerCase();
       const normalizedMetadata: Record<string, unknown> = { ...metadata };
 
       const displayName =
@@ -301,7 +460,7 @@ export function createSupabaseAuthAdapter(
         };
       }
 
-      // Supabase returns a 200 response with empty identities when email enumeration protection is active.
+      // Return an enumeration-safe message when Supabase masks existing accounts.
       if (hasObfuscatedExistingUser(data?.user)) {
         return {
           ok: false,
@@ -319,7 +478,7 @@ export function createSupabaseAuthAdapter(
     async resetPasswordForEmail(email, redirectTo): Promise<AuthActionResult> {
       const targetRedirect = redirectTo ?? options.defaultRedirectTo;
       const { error } = await supabase.auth.resetPasswordForEmail(
-        email.trim(),
+        email.trim().toLowerCase(),
         targetRedirect ? { redirectTo: targetRedirect } : undefined
       );
 
@@ -354,6 +513,30 @@ export function createSupabaseAuthAdapter(
       };
     },
 
+    async changeUsername(input: UsernameChangeInput): Promise<UsernameChangeResult> {
+      if (!options.changeUsername) {
+        return {
+          ok: false,
+          message: 'Username changes are not supported by this adapter.',
+          errorCode: 'AUTH_IDENTIFIER_UNSUPPORTED',
+        };
+      }
+
+      const normalizedUsername = normalizeUsername(stripLeadingAt(input.newUsername));
+      if (!normalizedUsername) {
+        return {
+          ok: false,
+          message: 'Username must start and end with a letter or number.',
+          errorCode: 'USERNAME_INVALID',
+        };
+      }
+
+      return options.changeUsername({
+        ...input,
+        newUsername: normalizedUsername,
+      });
+    },
+
     async signOut(): Promise<AuthActionResult> {
       const { error } = await supabase.auth.signOut();
       if (error) {
@@ -367,4 +550,6 @@ export function createSupabaseAuthAdapter(
       return { ok: true, message: 'Signed out.' };
     },
   };
+
+  return adapter;
 }

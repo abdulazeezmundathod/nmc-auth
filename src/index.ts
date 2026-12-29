@@ -9,9 +9,13 @@ export {
   useAuth,
   validatePasswordInput,
   type AuthContextValue,
+  type ForgotPasswordFormProps,
+  type LoginFormProps,
   type PasswordInputProps,
   type PasswordValidationInput,
   type PasswordValidationResult,
+  type RegisterFormProps,
+  type UpdatePasswordFormProps,
 } from './ui/index.js';
 export {
   DEFAULT_MAX_USERNAME_LENGTH,
@@ -19,6 +23,7 @@ export {
   RESERVED_USERNAMES,
   deriveUsernameFromEmail,
   normalizeUsername,
+  stripLeadingAt,
   validateUsernameFormat,
 } from './utils/username.js';
 export type {
@@ -33,16 +38,14 @@ export type {
   AuthSignUpMetadata,
   AuthUser,
   AuthViewMode,
-  ForgotPasswordFormProps,
-  LoginFormProps,
   NmcAuthConfig,
   PasswordUpdateMode,
   ProfileFallbackRecord,
-  RegisterFormProps,
   SupabaseAuthAdapterOptions,
-  UpdatePasswordFormProps,
   UsernameAvailabilityReason,
   UsernameAvailabilityResult,
   UsernameChangeAuditEntry,
+  UsernameChangeInput,
+  UsernameChangeResult,
   UsernameValidationResult,
 } from './types.js';

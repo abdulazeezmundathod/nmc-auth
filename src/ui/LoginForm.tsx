@@ -1,20 +1,40 @@
-import { useId, useState, type SyntheticEvent } from 'react';
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import type { LoginFormProps } from '../types.js';
 import { PasswordInput } from './PasswordInput.js';
 
+function formatRequiredError(identifierLabel: string): string {
+  const normalizedLabel = identifierLabel.trim();
+  if (!normalizedLabel || normalizedLabel.length > 40) {
+    return 'Account identifier and password are required.';
+  }
+  return `${normalizedLabel} and password are required.`;
+}
+
 export function LoginForm({
   onSubmit,
+  identifierLabel = 'Email or username',
+  identifierPlaceholder = 'name@example.com or username',
   onSwitchToRegister,
   onSwitchToForgotPassword,
   isSubmitting = false,
   className = '',
 }: LoginFormProps) {
-  const emailId = useId();
+  const identifierId = useId();
   const passwordId = useId();
-  const [email, setEmail] = useState('');
+  const errorId = useId();
+  const mountedRef = useRef(true);
+
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loading = isSubmitting || busy;
 
@@ -22,22 +42,26 @@ export function LoginForm({
     e.preventDefault();
     setError(null);
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
-      setError('Email and password are required.');
+    const trimmedIdentifier = identifier.trim();
+    if (!trimmedIdentifier || !password) {
+      setError(formatRequiredError(identifierLabel));
       return;
     }
 
     setBusy(true);
     try {
-      const result = await onSubmit({ email: trimmedEmail, password });
-      if (!result.ok) {
+      const result = await onSubmit({ identifier: trimmedIdentifier, password });
+      if (mountedRef.current && !result.ok) {
         setError(result.message ?? 'Sign in failed.');
       }
     } catch {
-      setError('Unexpected error while signing in.');
+      if (mountedRef.current) {
+        setError('Unexpected error while signing in.');
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   };
 
@@ -50,20 +74,23 @@ export function LoginForm({
     >
       <div data-nmc-auth="field">
         <label
-          htmlFor={emailId}
+          htmlFor={identifierId}
           className="block text-sm font-medium text-slate-700"
           data-nmc-auth="label"
         >
-          Email
+          {identifierLabel}
         </label>
         <input
-          id={emailId}
-          name="email"
-          type="email"
-          autoComplete="email"
+          id={identifierId}
+          name="identifier"
+          type="text"
+          autoComplete="username"
+          placeholder={identifierPlaceholder}
           required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
           className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
           data-nmc-auth="input"
         />
@@ -94,6 +121,8 @@ export function LoginForm({
           name="password"
           autoComplete="current-password"
           required
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
@@ -102,6 +131,7 @@ export function LoginForm({
 
       {error && (
         <p
+          id={errorId}
           role="alert"
           className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700"
           data-nmc-auth="error"

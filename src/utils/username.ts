@@ -48,20 +48,28 @@ function stripControlAndWhitespace(value: string): string {
   return result;
 }
 
-// Normalize casing, strip control/whitespace characters and unsafe symbols, and trim edge punctuation.
+// Strip a single leading '@' for handle-style inputs without affecting email addresses.
+export function stripLeadingAt(value: string): string {
+  const trimmed = value.trim();
+  return trimmed.startsWith('@') ? trimmed.slice(1).trim() : trimmed;
+}
+
+// Normalize casing, NFKC compatibility forms, control/whitespace characters, and edge punctuation.
 export function normalizeUsername(value: string): string {
-  const cleaned = stripControlAndWhitespace(value.trim().toLowerCase());
+  const cleaned = stripControlAndWhitespace(
+    value.normalize('NFKC').trim().toLowerCase()
+  );
 
   return cleaned.replace(/[^a-z0-9._-]+/g, '').replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
 }
 
-// Derive a candidate username from the email local part while keeping internal separators intact.
+// Derive a candidate username from the email local part while preserving internal separators.
 export function deriveUsernameFromEmail(email: string): string {
   const localPart = (email.split('@')[0] ?? '').split('+')[0] ?? '';
   return normalizeUsername(localPart).slice(0, DEFAULT_MAX_USERNAME_LENGTH);
 }
 
-// Validate normalized username length, edge bounds, and reserved name constraints.
+// Validate normalized username length, alphanumeric edge bounds, and reserved name constraints.
 export function validateUsernameFormat(
   value: string,
   options?: {
@@ -101,12 +109,9 @@ export function validateUsernameFormat(
     };
   }
 
-  const reservedSet =
-    options?.reservedNames instanceof Set
-      ? options.reservedNames
-      : options?.reservedNames
-        ? new Set(Array.from(options.reservedNames, (name) => name.toLowerCase()))
-        : RESERVED_USERNAMES;
+  const reservedSet = options?.reservedNames
+    ? new Set(Array.from(options.reservedNames, (name) => name.trim().toLowerCase()))
+    : RESERVED_USERNAMES;
 
   if (reservedSet.has(normalized)) {
     return {

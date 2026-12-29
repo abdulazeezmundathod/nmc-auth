@@ -1,12 +1,15 @@
-import type { AuthActionResult, AuthProviderProps, AuthSession, AuthUser, NmcAuthConfig } from '../types.js';
+import type { AuthActionResult, AuthProviderProps, AuthSession, AuthSignUpMetadata, AuthUser, NmcAuthConfig, UsernameChangeInput, UsernameChangeResult } from '../types.js';
 export interface AuthContextValue {
     session: AuthSession | null;
     user: AuthUser | null;
     loading: boolean;
     config: NmcAuthConfig;
     signIn: (email: string, password: string) => Promise<AuthActionResult>;
-    signUp: (email: string, password: string, metadata?: Record<string, unknown>) => Promise<AuthActionResult>;
+    signInWithIdentifier: (identifier: string, password: string) => Promise<AuthActionResult>;
+    signUp: (email: string, password: string, metadata?: AuthSignUpMetadata) => Promise<AuthActionResult>;
     resetPassword: (email: string, redirectTo?: string) => Promise<AuthActionResult>;
+    changeUsername: (input: UsernameChangeInput) => Promise<UsernameChangeResult>;
+    refreshSession: () => Promise<AuthSession | null>;
     signOut: () => Promise<AuthActionResult>;
 }
 export declare function AuthProvider({ adapter, config, children }: AuthProviderProps): import("react").JSX.Element;

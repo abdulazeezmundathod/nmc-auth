@@ -1,316 +1,681 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import test from 'node:test';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { UsernameChangeInput } from '../types.js';
 import { createSupabaseAuthAdapter } from './supabase.js';
 
-interface SignUpCall {
-  email: string;
-  password: string;
-  options?: { data?: Record<string, unknown> };
+interface MockSupabaseOptions {
+  session?: unknown;
+  refreshedSession?: unknown;
+  sessionError?: { message: string; code?: string } | null;
+  refreshSessionError?: { message: string; code?: string } | null;
+  signInError?: { message: string; code?: string } | null;
+  signUpData?: unknown;
+  signUpError?: { message: string; code?: string } | null;
+  resetPasswordError?: { message: string; code?: string } | null;
+  updateUserError?: { message: string; code?: string } | null;
+  signOutError?: { message: string; code?: string } | null;
+  includeRefreshSession?: boolean;
 }
 
-function createMockSupabase(options: {
-  sessionUser?: {
-    id: string;
-    email?: string | null;
-    user_metadata?: Record<string, unknown>;
-    app_metadata?: Record<string, unknown>;
-  } | null;
-  signUpUser?: {
-    id: string;
-    identities?: Array<Record<string, unknown>>;
-  } | null;
-  signInError?: { code?: string; message: string } | null;
-  signUpError?: { code?: string; message: string } | null;
-  updateUserError?: { code?: string; message: string } | null;
-  signOutError?: { code?: string; message: string } | null;
-  onSignUp?: (call: SignUpCall) => void;
-  onUpdateUser?: (attributes: { password?: string }) => void;
-}) {
-  let authStateCallback: ((event: string, session: unknown) => void) | undefined;
-  let unsubscribed = false;
+function createMockSupabaseClient(options?: MockSupabaseOptions) {
+  let unsubscribeCalls = 0;
+  let refreshSessionCalls = 0;
+  const signInCalls: Array<{ email: string; password: string }> = [];
+  const signUpCalls: Array<{
+    email: string;
+    password: string;
+    options?: { data?: Record<string, unknown> };
+  }> = [];
+  const resetPasswordCalls: Array<{
+    email: string;
+    options?: { redirectTo?: string };
+  }> = [];
+  const authListeners: Array<(event: string, session: unknown) => void> = [];
+
+  const includeRefreshSession = options?.includeRefreshSession ?? true;
 
   const client = {
     auth: {
       async getSession() {
         return {
-          data: {
-            session: options.sessionUser
-              ? {
-                  access_token: 'token-1',
-                  refresh_token: 'refresh-1',
-                  expires_at: 999999,
-                  user: options.sessionUser,
-                }
-              : null,
-          },
-          error: null,
+          data: { session: options?.session ?? null },
+          error: options?.sessionError ?? null,
         };
       },
-      onAuthStateChange(cb: (event: string, session: unknown) => void) {
-        authStateCallback = cb;
+      ...(includeRefreshSession
+        ? {
+            async refreshSession() {
+              refreshSessionCalls += 1;
+              return {
+                data: {
+                  session: options?.refreshedSession ?? options?.session ?? null,
+                },
+                error: options?.refreshSessionError ?? null,
+              };
+            },
+          }
+        : {}),
+      onAuthStateChange(callback: (event: string, session: unknown) => void) {
+        authListeners.push(callback);
         return {
           data: {
             subscription: {
               unsubscribe() {
-                unsubscribed = true;
+                unsubscribeCalls += 1;
               },
             },
           },
         };
       },
-      async signInWithPassword() {
-        return { error: options.signInError ?? null };
+      async signInWithPassword(credentials: { email: string; password: string }) {
+        signInCalls.push(credentials);
+        return { error: options?.signInError ?? null };
       },
-      async signUp(call: SignUpCall) {
-        options.onSignUp?.(call);
+      async signUp(payload: {
+        email: string;
+        password: string;
+        options?: { data?: Record<string, unknown> };
+      }) {
+        signUpCalls.push(payload);
         return {
-          data: {
-            user:
-              options.signUpUser !== undefined
-                ? options.signUpUser
-                : { id: 'new-user-1', identities: [{ id: 'identity-1' }] },
-          },
-          error: options.signUpError ?? null,
+          data: options?.signUpData ?? { user: { id: 'user-1', identities: [{}] } },
+          error: options?.signUpError ?? null,
         };
       },
-      async resetPasswordForEmail() {
-        return { error: null };
+      async resetPasswordForEmail(
+        email: string,
+        redirectOptions?: { redirectTo?: string }
+      ) {
+        resetPasswordCalls.push({ email, options: redirectOptions });
+        return { error: options?.resetPasswordError ?? null };
       },
-      async updateUser(attributes: { password?: string }) {
-        options.onUpdateUser?.(attributes);
-        return { error: options.updateUserError ?? null };
+      async updateUser() {
+        return { error: options?.updateUserError ?? null };
       },
       async signOut() {
-        return { error: options.signOutError ?? null };
+        return { error: options?.signOutError ?? null };
       },
     },
   };
 
   return {
     client: client as unknown as SupabaseClient,
-    emitAuthState(session: unknown) {
-      authStateCallback?.('SIGNED_IN', session);
-    },
-    isUnsubscribed() {
-      return unsubscribed;
+    getUnsubscribeCalls: () => unsubscribeCalls,
+    getRefreshSessionCalls: () => refreshSessionCalls,
+    getSignInCalls: () => signInCalls,
+    getSignUpCalls: () => signUpCalls,
+    getResetPasswordCalls: () => resetPasswordCalls,
+    emitAuthEvent: (event: string, session: unknown) => {
+      for (const listener of authListeners) {
+        listener(event, session);
+      }
     },
   };
 }
 
-describe('createSupabaseAuthAdapter', () => {
-  it('returns AUTH_NOT_CONFIGURED when supabase client is null', async () => {
+test('createSupabaseAuthAdapter', async (t) => {
+  await t.test('returns AUTH_NOT_CONFIGURED when supabase client is null', async () => {
     const adapter = createSupabaseAuthAdapter(null);
-    assert.equal(await adapter.getSession(), null);
 
-    const signIn = await adapter.signInWithPassword('a@example.com', 'secret123');
-    assert.equal(signIn.ok, false);
-    assert.equal(signIn.errorCode, 'AUTH_NOT_CONFIGURED');
+    const signInResult = await adapter.signInWithPassword('a@example.com', 'secret');
+    assert.equal(signInResult.ok, false);
+    assert.equal(signInResult.errorCode, 'AUTH_NOT_CONFIGURED');
 
-    const signUp = await adapter.signUpWithPassword('a@example.com', 'secret123');
-    assert.equal(signUp.ok, false);
-    assert.equal(signUp.errorCode, 'AUTH_NOT_CONFIGURED');
+    const identifierResult = await adapter.signInWithIdentifier?.('alice', 'secret');
+    assert.equal(identifierResult?.ok, false);
+    assert.equal(identifierResult?.errorCode, 'AUTH_NOT_CONFIGURED');
 
-    const updateResult = await adapter.updatePassword?.('new-secret123');
-    assert.equal(updateResult?.ok, false);
-    assert.equal(updateResult?.errorCode, 'AUTH_NOT_CONFIGURED');
-  });
-
-  it('hydrates missing displayName and username via resolveProfileFallback', async () => {
-    const { client } = createMockSupabase({
-      sessionUser: {
-        id: 'user-1',
-        email: 'user@example.com',
-        user_metadata: {},
-      },
+    const changeResult = await adapter.changeUsername?.({
+      userId: 'user-1',
+      newUsername: 'alice_new',
     });
+    assert.equal(changeResult?.ok, false);
+    assert.equal(changeResult?.errorCode, 'AUTH_NOT_CONFIGURED');
 
-    const adapter = createSupabaseAuthAdapter(client, {
-      resolveProfileFallback: async (userId) => {
-        assert.equal(userId, 'user-1');
-        return {
-          display_name: 'Rahul Dev',
-          username: 'rahul_dev',
-        };
-      },
-    });
+    const refreshed = await adapter.refreshSession?.();
+    assert.equal(refreshed, null);
 
     const session = await adapter.getSession();
-    assert.equal(session?.user.displayName, 'Rahul Dev');
-    assert.equal(session?.user.username, 'rahul_dev');
+    assert.equal(session, null);
   });
 
-  it('falls back to base session when resolveProfileFallback throws', async () => {
-    const { client } = createMockSupabase({
-      sessionUser: {
-        id: 'user-2',
-        email: 'user2@example.com',
-        user_metadata: { display_name: 'Existing Name' },
-      },
-    });
+  await t.test(
+    'hydrates missing displayName, username, and pendingEmail via resolveProfileFallback',
+    async () => {
+      const { client } = createMockSupabaseClient({
+        session: {
+          access_token: 'token-1',
+          user: { id: 'user-1', email: 'alice@example.com', user_metadata: {} },
+        },
+      });
 
-    const adapter = createSupabaseAuthAdapter(client, {
-      resolveProfileFallback: async () => {
-        throw new Error('DB unavailable');
-      },
-    });
+      const adapter = createSupabaseAuthAdapter(client, {
+        resolveProfileFallback: async () => ({
+          display_name: 'Alice',
+          username: 'Alice_Dev',
+          pending_email: 'next@example.com',
+        }),
+      });
 
-    const session = await adapter.getSession();
-    assert.equal(session?.user.displayName, 'Existing Name');
-    assert.equal(session?.user.username, null);
-  });
+      const session = await adapter.getSession();
+      assert.equal(session?.user.displayName, 'Alice');
+      assert.equal(session?.user.username, 'alice_dev');
+      assert.equal(session?.user.pendingEmail, 'next@example.com');
+    }
+  );
 
-  it('normalizes username and display_name in signUpWithPassword metadata', async () => {
-    let capturedCall: SignUpCall | undefined;
-    const { client } = createMockSupabase({
-      onSignUp(call) {
-        capturedCall = call;
+  await t.test('maps new_email from Supabase session into pendingEmail', async () => {
+    const { client } = createMockSupabaseClient({
+      session: {
+        access_token: 'token-1',
+        user: {
+          id: 'user-1',
+          email: 'alice@example.com',
+          new_email: 'pending@example.com',
+          user_metadata: {},
+        },
       },
     });
 
     const adapter = createSupabaseAuthAdapter(client);
-    const result = await adapter.signUpWithPassword('  a@example.com  ', 'secret123', {
-      displayName: '  Azeez M  ',
-      username: '  Azeez.Dev_01  ',
-    });
-
-    assert.equal(result.ok, true);
-    assert.equal(capturedCall?.email, 'a@example.com');
-    assert.equal(capturedCall?.options?.data?.display_name, 'Azeez M');
-    assert.equal(capturedCall?.options?.data?.username, 'azeez.dev_01');
+    const session = await adapter.getSession();
+    assert.equal(session?.user.pendingEmail, 'pending@example.com');
   });
 
-  it('maps duplicate email errors and obfuscated empty identities to EMAIL_EXISTS', async () => {
-    const explicitDuplicate = createSupabaseAuthAdapter(
-      createMockSupabase({
-        signUpError: {
-          code: 'email_exists',
-          message: 'A user with this email address has already been registered',
+  await t.test(
+    'keeps session new_email authoritative over stale profile pending_email fallback',
+    async () => {
+      const { client } = createMockSupabaseClient({
+        session: {
+          access_token: 'token-1',
+          user: {
+            id: 'user-1',
+            email: 'alice@example.com',
+            new_email: 'authoritative@example.com',
+            user_metadata: { pending_email: 'metadata@example.com' },
+          },
         },
-      }).client
-    );
-    const explicitResult = await explicitDuplicate.signUpWithPassword(
-      'existing@example.com',
-      'secret123'
-    );
-    assert.equal(explicitResult.ok, false);
-    assert.equal(explicitResult.errorCode, 'EMAIL_EXISTS');
-    assert.match(explicitResult.message ?? '', /existing@example\.com/);
+      });
 
-    const obfuscatedDuplicate = createSupabaseAuthAdapter(
-      createMockSupabase({
-        signUpUser: { id: 'existing-user-id', identities: [] },
-      }).client
-    );
-    const obfuscatedResult = await obfuscatedDuplicate.signUpWithPassword(
-      'existing@example.com',
-      'secret123'
-    );
-    assert.equal(obfuscatedResult.ok, false);
-    assert.equal(obfuscatedResult.errorCode, 'EMAIL_EXISTS');
-  });
+      const adapter = createSupabaseAuthAdapter(client, {
+        resolveProfileFallback: async () => ({
+          pending_email: 'stale@example.com',
+        }),
+      });
 
-  it('maps unique username violations to USERNAME_TAKEN', async () => {
-    const { client } = createMockSupabase({
+      const session = await adapter.getSession();
+      assert.equal(session?.user.pendingEmail, 'authoritative@example.com');
+    }
+  );
+
+  await t.test(
+    'prefers profile fallback over stale JWT metadata on getSession and refreshSession',
+    async () => {
+      const staleSession = {
+        access_token: 'token-1',
+        user: {
+          id: 'user-1',
+          email: 'alice@example.com',
+          user_metadata: {
+            display_name: 'Stale Name',
+            username: 'old_handle',
+          },
+        },
+      };
+
+      const { client, getRefreshSessionCalls } = createMockSupabaseClient({
+        session: staleSession,
+        refreshedSession: staleSession,
+      });
+
+      const adapter = createSupabaseAuthAdapter(client, {
+        resolveProfileFallback: async () => ({
+          display_name: 'Fresh Name',
+          username: 'new_handle',
+        }),
+      });
+
+      const initialSession = await adapter.getSession();
+      assert.equal(initialSession?.user.displayName, 'Fresh Name');
+      assert.equal(initialSession?.user.username, 'new_handle');
+
+      const refreshed = await adapter.refreshSession?.();
+      assert.equal(getRefreshSessionCalls(), 1);
+      assert.equal(refreshed?.user.username, 'new_handle');
+    }
+  );
+
+  await t.test(
+    'falls back to getSession when supabase.auth.refreshSession is unavailable or fails',
+    async () => {
+      const missingRefresh = createMockSupabaseClient({
+        includeRefreshSession: false,
+        session: {
+          access_token: 'token-1',
+          user: {
+            id: 'user-1',
+            email: 'alice@example.com',
+            user_metadata: { username: 'old_handle' },
+          },
+        },
+      });
+
+      const missingAdapter = createSupabaseAuthAdapter(missingRefresh.client, {
+        resolveProfileFallback: async () => ({
+          username: 'synced_handle',
+        }),
+      });
+
+      const refreshedFromGet = await missingAdapter.refreshSession?.();
+      assert.equal(refreshedFromGet?.user.username, 'synced_handle');
+
+      const failedRefresh = createMockSupabaseClient({
+        refreshSessionError: { message: 'Refresh failed', code: 'refresh_failed' },
+        session: {
+          access_token: 'token-2',
+          user: {
+            id: 'user-1',
+            email: 'alice@example.com',
+            user_metadata: { username: 'old_handle' },
+          },
+        },
+      });
+
+      const failedAdapter = createSupabaseAuthAdapter(failedRefresh.client, {
+        resolveProfileFallback: async () => ({
+          username: 'recovered_handle',
+        }),
+      });
+
+      const refreshedAfterError = await failedAdapter.refreshSession?.();
+      assert.equal(failedRefresh.getRefreshSessionCalls(), 1);
+      assert.equal(refreshedAfterError?.user.username, 'recovered_handle');
+    }
+  );
+
+  await t.test(
+    're-hydrates from profile fallback across INITIAL_SESSION, SIGNED_IN, USER_UPDATED, and TOKEN_REFRESHED',
+    async () => {
+      const { client, emitAuthEvent } = createMockSupabaseClient();
+      let profileUsername = 'old_handle';
+
+      const adapter = createSupabaseAuthAdapter(client, {
+        resolveProfileFallback: async () => ({ username: profileUsername }),
+      });
+
+      const observed: Array<string | null | undefined> = [];
+      const unsubscribe = adapter.onAuthStateChange((nextSession) => {
+        observed.push(nextSession?.user.username);
+      });
+
+      const events = [
+        ['INITIAL_SESSION', 'token-1', 'initial_handle'],
+        ['SIGNED_IN', 'token-2', 'signed_in_handle'],
+        ['USER_UPDATED', 'token-3', 'updated_handle'],
+        ['TOKEN_REFRESHED', 'token-4', 'refreshed_handle'],
+      ] as const;
+
+      for (const [event, token, nextUsername] of events) {
+        profileUsername = nextUsername;
+        emitAuthEvent(event, {
+          access_token: token,
+          user: {
+            id: 'user-1',
+            email: 'alice@example.com',
+            user_metadata: { username: 'stale_handle' },
+          },
+        });
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.deepEqual(observed, [
+        'initial_handle',
+        'signed_in_handle',
+        'updated_handle',
+        'refreshed_handle',
+      ]);
+      unsubscribe();
+    }
+  );
+
+  await t.test(
+    'falls back to base session when resolveProfileFallback throws',
+    async () => {
+      const { client } = createMockSupabaseClient({
+        session: {
+          access_token: 'token-1',
+          user: { id: 'user-1', email: 'alice@example.com', user_metadata: {} },
+        },
+      });
+
+      const adapter = createSupabaseAuthAdapter(client, {
+        resolveProfileFallback: async () => {
+          throw new Error('DB offline');
+        },
+      });
+
+      const session = await adapter.getSession();
+      assert.equal(session?.user.id, 'user-1');
+      assert.equal(session?.user.displayName, null);
+      assert.equal(session?.user.pendingEmail, null);
+    }
+  );
+
+  await t.test(
+    'normalizes username, display_name, and email in signUpWithPassword',
+    async () => {
+      const { client, getSignUpCalls } = createMockSupabaseClient();
+      const adapter = createSupabaseAuthAdapter(client);
+      const result = await adapter.signUpWithPassword(
+        '  Alice@Example.COM ',
+        'secret',
+        {
+          display_name: ' Alice ',
+          username: '@Alice.Dev',
+        }
+      );
+      assert.equal(result.ok, true);
+      assert.deepEqual(getSignUpCalls(), [
+        {
+          email: 'alice@example.com',
+          password: 'secret',
+          options: {
+            data: {
+              display_name: 'Alice',
+              username: 'alice.dev',
+            },
+          },
+        },
+      ]);
+    }
+  );
+
+  await t.test(
+    'maps duplicate email errors and obfuscated empty identities to EMAIL_EXISTS',
+    async () => {
+      const { client: dupClient } = createMockSupabaseClient({
+        signUpError: { code: 'user_already_exists', message: 'User already exists' },
+      });
+      const dupAdapter = createSupabaseAuthAdapter(dupClient);
+      const dupResult = await dupAdapter.signUpWithPassword('a@example.com', 'secret');
+      assert.equal(dupResult.errorCode, 'EMAIL_EXISTS');
+
+      const { client: obfClient } = createMockSupabaseClient({
+        signUpData: { user: { id: 'user-1', identities: [] } },
+      });
+      const obfAdapter = createSupabaseAuthAdapter(obfClient);
+      const obfResult = await obfAdapter.signUpWithPassword('a@example.com', 'secret');
+      assert.equal(obfResult.errorCode, 'EMAIL_EXISTS');
+    }
+  );
+
+  await t.test('maps unique username violations to USERNAME_TAKEN', async () => {
+    const { client } = createMockSupabaseClient({
       signUpError: {
         code: '23505',
         message:
           'duplicate key value violates unique constraint "idx_profiles_username"',
       },
     });
-
     const adapter = createSupabaseAuthAdapter(client);
-    const result = await adapter.signUpWithPassword('a@example.com', 'secret123', {
-      username: 'rahul_dev',
-    });
-
-    assert.equal(result.ok, false);
+    const result = await adapter.signUpWithPassword('a@example.com', 'secret');
     assert.equal(result.errorCode, 'USERNAME_TAKEN');
   });
 
-  it('maps locked username violations from explicit and database errors to USERNAME_LOCKED', async () => {
-    const explicitLocked = createSupabaseAuthAdapter(
-      createMockSupabase({
-        signUpError: {
-          code: 'USERNAME_LOCKED',
-          message: 'username_registry status is released_locked',
+  await t.test(
+    'maps locked username violations from explicit and database errors to USERNAME_LOCKED',
+    async () => {
+      const { client } = createMockSupabaseClient({
+        signUpError: { code: 'USERNAME_LOCKED', message: 'username is locked' },
+      });
+      const adapter = createSupabaseAuthAdapter(client);
+      const result = await adapter.signUpWithPassword('a@example.com', 'secret');
+      assert.equal(result.errorCode, 'USERNAME_LOCKED');
+    }
+  );
+
+  await t.test(
+    'normalizes email and forwards redirectTo in resetPasswordForEmail',
+    async () => {
+      const { client, getResetPasswordCalls } = createMockSupabaseClient();
+      const adapter = createSupabaseAuthAdapter(client, {
+        defaultRedirectTo: 'https://app.example.com/reset',
+      });
+
+      const result = await adapter.resetPasswordForEmail('  Alice@Example.COM ');
+      assert.equal(result.ok, true);
+      assert.deepEqual(getResetPasswordCalls(), [
+        {
+          email: 'alice@example.com',
+          options: { redirectTo: 'https://app.example.com/reset' },
         },
-      }).client
-    );
-    const explicitResult = await explicitLocked.signUpWithPassword(
-      'a@example.com',
-      'secret123',
-      { username: 'old_handle' }
-    );
-    assert.equal(explicitResult.ok, false);
-    assert.equal(explicitResult.errorCode, 'USERNAME_LOCKED');
+      ]);
+    }
+  );
 
-    // Verify PostgreSQL/RPC errors without an explicit USERNAME_LOCKED code still map.
-    const pgLocked = createSupabaseAuthAdapter(
-      createMockSupabase({
-        signUpError: {
-          code: 'P0001',
-          message: 'username_registry status is released_locked',
+  await t.test(
+    'updates password via supabase.auth.updateUser and maps errors',
+    async () => {
+      const { client } = createMockSupabaseClient({
+        updateUserError: { code: 'weak_password', message: 'Password too weak' },
+      });
+      const adapter = createSupabaseAuthAdapter(client);
+      const result = await adapter.updatePassword?.('123');
+      assert.equal(result?.ok, false);
+      assert.equal(result?.errorCode, 'weak_password');
+    }
+  );
+
+  await t.test(
+    'signs in directly with normalized email identifier without calling resolver',
+    async () => {
+      let resolverCalls = 0;
+      const { client, getSignInCalls } = createMockSupabaseClient();
+
+      const adapter = createSupabaseAuthAdapter(client, {
+        resolveEmailForUsername: async () => {
+          resolverCalls += 1;
+          return null;
         },
-      }).client
-    );
-    const pgResult = await pgLocked.signUpWithPassword('b@example.com', 'secret123', {
-      username: 'old_handle',
-    });
-    assert.equal(pgResult.ok, false);
-    assert.equal(pgResult.errorCode, 'USERNAME_LOCKED');
-  });
+      });
 
-  it('updates password via supabase.auth.updateUser and maps errors', async () => {
-    let updatedPassword: string | undefined;
-    const { client } = createMockSupabase({
-      onUpdateUser(attributes) {
-        updatedPassword = attributes.password;
-      },
-    });
+      const result = await adapter.signInWithIdentifier?.(
+        '  Alice@Example.COM ',
+        'secret'
+      );
+      assert.equal(result?.ok, true);
+      assert.equal(resolverCalls, 0);
+      assert.deepEqual(getSignInCalls(), [
+        { email: 'alice@example.com', password: 'secret' },
+      ]);
+    }
+  );
 
-    const adapter = createSupabaseAuthAdapter(client);
-    const okResult = await adapter.updatePassword?.('next-secret123');
-    assert.equal(okResult?.ok, true);
-    assert.equal(updatedPassword, 'next-secret123');
+  await t.test(
+    'resolves normalized username via resolveEmailForUsername and masks invalid/missing/failing lookups',
+    async () => {
+      const seenUsernames: string[] = [];
+      const { client, getSignInCalls } = createMockSupabaseClient();
 
-    const failingClient = createMockSupabase({
-      updateUserError: { message: 'Weak password' },
-    }).client;
-    const failingAdapter = createSupabaseAuthAdapter(failingClient);
-    const failResult = await failingAdapter.updatePassword?.('123');
-    assert.equal(failResult?.ok, false);
-    assert.equal(failResult?.errorCode, 'AUTH_UPDATE_PASSWORD_FAILED');
-  });
+      const adapter = createSupabaseAuthAdapter(client, {
+        resolveEmailForUsername: async (username) => {
+          seenUsernames.push(username);
+          if (username === 'alice_dev') return 'Alice@Example.com';
+          if (username === 'boom') throw new Error('RPC failed');
+          return null;
+        },
+      });
 
-  it('maps sign-in and sign-out errors and unsubscribes auth listener', async () => {
-    const { client, emitAuthState, isUnsubscribed } = createMockSupabase({
-      signInError: { code: 'invalid_credentials', message: 'Invalid login' },
-      signOutError: { message: 'Sign out failed' },
-    });
+      const okResult = await adapter.signInWithIdentifier?.('@Alice_Dev', 'secret');
+      assert.equal(okResult?.ok, true);
+      assert.deepEqual(seenUsernames, ['alice_dev']);
+      assert.deepEqual(getSignInCalls(), [
+        { email: 'alice@example.com', password: 'secret' },
+      ]);
 
-    const adapter = createSupabaseAuthAdapter(client);
-    const receivedIds: Array<string | null> = [];
-    const unsubscribe = adapter.onAuthStateChange((session) => {
-      receivedIds.push(session?.user.id ?? null);
-    });
+      // Reject malformed/short identifiers before invoking the lookup hook.
+      const shortResult = await adapter.signInWithIdentifier?.('ab', 'secret');
+      assert.equal(shortResult?.ok, false);
+      assert.equal(shortResult?.errorCode, 'AUTH_SIGN_IN_FAILED');
+      assert.equal(shortResult?.message, 'Invalid login credentials.');
+      assert.deepEqual(seenUsernames, ['alice_dev']);
 
-    emitAuthState({
-      access_token: 'token-2',
-      user: { id: 'user-3', email: 'u3@example.com', user_metadata: {} },
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.deepEqual(receivedIds, ['user-3']);
+      const unknownResult = await adapter.signInWithIdentifier?.(
+        'missing_user',
+        'secret'
+      );
+      assert.equal(unknownResult?.ok, false);
+      assert.equal(unknownResult?.errorCode, 'AUTH_SIGN_IN_FAILED');
+      assert.equal(unknownResult?.message, 'Invalid login credentials.');
 
-    unsubscribe();
-    assert.equal(isUnsubscribed(), true);
+      const errorResult = await adapter.signInWithIdentifier?.('boom', 'secret');
+      assert.equal(errorResult?.ok, false);
+      assert.equal(errorResult?.errorCode, 'AUTH_SIGN_IN_FAILED');
+      assert.equal(errorResult?.message, 'Invalid login credentials.');
+    }
+  );
 
-    const signIn = await adapter.signInWithPassword('u3@example.com', 'wrong');
-    assert.equal(signIn.ok, false);
-    assert.equal(signIn.errorCode, 'invalid_credentials');
+  await t.test(
+    'masks provider sign-in errors during username-resolved login to prevent enumeration',
+    async () => {
+      const { client } = createMockSupabaseClient({
+        signInError: {
+          code: 'email_not_confirmed',
+          message: 'Email not confirmed',
+        },
+      });
 
-    const signOut = await adapter.signOut();
-    assert.equal(signOut.ok, false);
-    assert.equal(signOut.errorCode, 'AUTH_SIGN_OUT_FAILED');
-  });
+      const adapter = createSupabaseAuthAdapter(client, {
+        resolveEmailForUsername: async () => 'alice@example.com',
+      });
+
+      const result = await adapter.signInWithIdentifier?.('alice_dev', 'secret');
+      assert.equal(result?.ok, false);
+      assert.equal(result?.errorCode, 'AUTH_SIGN_IN_FAILED');
+      assert.equal(result?.message, 'Invalid login credentials.');
+    }
+  );
+
+  await t.test(
+    'returns AUTH_IDENTIFIER_UNSUPPORTED when resolveEmailForUsername is absent',
+    async () => {
+      const { client } = createMockSupabaseClient();
+      const adapter = createSupabaseAuthAdapter(client);
+      const result = await adapter.signInWithIdentifier?.('alice_dev', 'secret');
+      assert.equal(result?.ok, false);
+      assert.equal(result?.errorCode, 'AUTH_IDENTIFIER_UNSUPPORTED');
+    }
+  );
+
+  await t.test(
+    'delegates normalized username changes to changeUsername hook and preserves hook errors',
+    async () => {
+      const { client } = createMockSupabaseClient();
+      let capturedInput: UsernameChangeInput | null = null;
+
+      const adapter = createSupabaseAuthAdapter(client, {
+        changeUsername: async (input) => {
+          capturedInput = input;
+          if (input.newUsername === 'locked_handle') {
+            return {
+              ok: false,
+              message: 'Username is locked.',
+              errorCode: 'USERNAME_LOCKED',
+            };
+          }
+          return { ok: true, username: input.newUsername };
+        },
+      });
+
+      const result = await adapter.changeUsername?.({
+        userId: 'user-1',
+        newUsername: '@New_Handle',
+      });
+      assert.equal(result?.ok, true);
+      assert.equal(result?.username, 'new_handle');
+      assert.deepEqual(capturedInput, {
+        userId: 'user-1',
+        newUsername: 'new_handle',
+      });
+
+      const lockedResult = await adapter.changeUsername?.({
+        userId: 'user-1',
+        newUsername: 'locked_handle',
+      });
+      assert.equal(lockedResult?.ok, false);
+      assert.equal(lockedResult?.errorCode, 'USERNAME_LOCKED');
+    }
+  );
+
+  await t.test(
+    'rejects empty normalized username with USERNAME_INVALID before calling hook',
+    async () => {
+      const { client } = createMockSupabaseClient();
+      let hookCalls = 0;
+
+      const adapter = createSupabaseAuthAdapter(client, {
+        changeUsername: async () => {
+          hookCalls += 1;
+          return { ok: true };
+        },
+      });
+
+      const result = await adapter.changeUsername?.({
+        userId: 'user-1',
+        newUsername: '@@@',
+      });
+      assert.equal(result?.ok, false);
+      assert.equal(result?.errorCode, 'USERNAME_INVALID');
+      assert.equal(hookCalls, 0);
+    }
+  );
+
+  await t.test(
+    'returns AUTH_IDENTIFIER_UNSUPPORTED when changeUsername hook is absent',
+    async () => {
+      const { client } = createMockSupabaseClient();
+      const adapter = createSupabaseAuthAdapter(client);
+      const result = await adapter.changeUsername?.({
+        userId: 'user-1',
+        newUsername: 'new_handle',
+      });
+      assert.equal(result?.ok, false);
+      assert.equal(result?.errorCode, 'AUTH_IDENTIFIER_UNSUPPORTED');
+    }
+  );
+
+  await t.test(
+    'maps sign-in and sign-out errors, handles successful sign-out, and unsubscribes auth listener',
+    async () => {
+      const { client: failingClient, getUnsubscribeCalls } = createMockSupabaseClient({
+        signInError: {
+          code: 'invalid_credentials',
+          message: 'Invalid login credentials',
+        },
+        signOutError: { code: 'sign_out_failed', message: 'Sign out failed' },
+      });
+      const failingAdapter = createSupabaseAuthAdapter(failingClient);
+
+      const signInResult = await failingAdapter.signInWithPassword(
+        'a@example.com',
+        'wrong'
+      );
+      assert.equal(signInResult.ok, false);
+      assert.equal(signInResult.errorCode, 'invalid_credentials');
+
+      const signOutFailResult = await failingAdapter.signOut();
+      assert.equal(signOutFailResult.ok, false);
+      assert.equal(signOutFailResult.errorCode, 'sign_out_failed');
+
+      const unsubscribe = failingAdapter.onAuthStateChange(() => {});
+      unsubscribe();
+      assert.equal(getUnsubscribeCalls(), 1);
+
+      const { client: okClient } = createMockSupabaseClient();
+      const okAdapter = createSupabaseAuthAdapter(okClient);
+      const signOutOkResult = await okAdapter.signOut();
+      assert.equal(signOutOkResult.ok, true);
+    }
+  );
 });

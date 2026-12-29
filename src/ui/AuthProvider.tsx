@@ -1,11 +1,23 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type {
   AuthActionResult,
   AuthProviderProps,
   AuthSession,
+  AuthSignUpMetadata,
   AuthUser,
   NmcAuthConfig,
+  UsernameChangeInput,
+  UsernameChangeResult,
 } from '../types.js';
+import { normalizeUsername, stripLeadingAt } from '../utils/username.js';
 
 export interface AuthContextValue {
   session: AuthSession | null;
@@ -13,20 +25,74 @@ export interface AuthContextValue {
   loading: boolean;
   config: NmcAuthConfig;
   signIn: (email: string, password: string) => Promise<AuthActionResult>;
+  signInWithIdentifier: (
+    identifier: string,
+    password: string
+  ) => Promise<AuthActionResult>;
   signUp: (
     email: string,
     password: string,
-    metadata?: Record<string, unknown>
+    metadata?: AuthSignUpMetadata
   ) => Promise<AuthActionResult>;
   resetPassword: (email: string, redirectTo?: string) => Promise<AuthActionResult>;
+  changeUsername: (input: UsernameChangeInput) => Promise<UsernameChangeResult>;
+  refreshSession: () => Promise<AuthSession | null>;
   signOut: () => Promise<AuthActionResult>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function mergeUserFields(prevUser: AuthUser | null, nextUser: AuthUser): AuthUser {
+  if (!prevUser || prevUser.id !== nextUser.id) {
+    return nextUser;
+  }
+
+  return {
+    ...nextUser,
+    displayName: nextUser.displayName ?? prevUser.displayName ?? null,
+    username: nextUser.username ?? prevUser.username ?? null,
+    pendingEmail: nextUser.pendingEmail ?? prevUser.pendingEmail ?? null,
+  };
+}
+
 export function AuthProvider({ adapter, config, children }: AuthProviderProps) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [loading, setLoading] = useState(true);
+  const refreshSequenceRef = useRef(0);
+
+  const refreshSession = useCallback(async (): Promise<AuthSession | null> => {
+    const requestId = ++refreshSequenceRef.current;
+
+    const nextSession = adapter.refreshSession
+      ? await adapter.refreshSession()
+      : await adapter.getSession();
+
+    // Ignore stale responses if a newer auth state event or refresh superseded this call.
+    if (requestId !== refreshSequenceRef.current) {
+      return nextSession;
+    }
+
+    setSession((prev) => {
+      if (!nextSession) return null;
+
+      const mergedUser = mergeUserFields(prev?.user ?? null, nextSession.user);
+
+      return {
+        ...nextSession,
+        user:
+          prev &&
+          prev.accessToken === nextSession.accessToken &&
+          prev.user.username === mergedUser.username &&
+          prev.user.displayName === mergedUser.displayName &&
+          prev.user.email === mergedUser.email &&
+          prev.user.pendingEmail === mergedUser.pendingEmail
+            ? { ...mergedUser }
+            : mergedUser,
+      };
+    });
+
+    return nextSession;
+  }, [adapter]);
 
   useEffect(() => {
     let active = true;
@@ -45,10 +111,17 @@ export function AuthProvider({ adapter, config, children }: AuthProviderProps) {
       });
 
     const unsubscribe = adapter.onAuthStateChange((nextSession) => {
-      if (active) {
-        setSession(nextSession);
-        setLoading(false);
-      }
+      if (!active) return;
+      refreshSequenceRef.current += 1;
+
+      setSession((prev) => {
+        if (!nextSession) return null;
+        return {
+          ...nextSession,
+          user: mergeUserFields(prev?.user ?? null, nextSession.user),
+        };
+      });
+      setLoading(false);
     });
 
     return () => {
@@ -57,23 +130,109 @@ export function AuthProvider({ adapter, config, children }: AuthProviderProps) {
     };
   }, [adapter]);
 
+  const signIn = useCallback(
+    (email: string, password: string) => adapter.signInWithPassword(email, password),
+    [adapter]
+  );
+
+  const signInWithIdentifier = useCallback(
+    (identifier: string, password: string) =>
+      adapter.signInWithIdentifier
+        ? adapter.signInWithIdentifier(identifier, password)
+        : adapter.signInWithPassword(identifier, password),
+    [adapter]
+  );
+
+  const signUp = useCallback(
+    (email: string, password: string, metadata?: AuthSignUpMetadata) =>
+      adapter.signUpWithPassword(email, password, metadata),
+    [adapter]
+  );
+
+  const resetPassword = useCallback(
+    (email: string, redirectTo?: string) =>
+      adapter.resetPasswordForEmail(
+        email,
+        redirectTo ?? config.passwordResetRedirectTo
+      ),
+    [adapter, config.passwordResetRedirectTo]
+  );
+
+  const changeUsername = useCallback(
+    async (input: UsernameChangeInput): Promise<UsernameChangeResult> => {
+      if (!adapter.changeUsername) {
+        return {
+          ok: false,
+          message: 'Username changes are not supported by this adapter.',
+          errorCode: 'AUTH_IDENTIFIER_UNSUPPORTED',
+        };
+      }
+
+      const result = await adapter.changeUsername(input);
+      if (result.ok) {
+        const normalizedNext =
+          result.username ??
+          (normalizeUsername(stripLeadingAt(input.newUsername)) || null);
+
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                user: {
+                  ...prev.user,
+                  username: normalizedNext,
+                },
+              }
+            : prev
+        );
+
+        // Best-effort sync after a committed username change; do not fail the action.
+        try {
+          await refreshSession();
+        } catch {
+          // Keep optimistic session state when background refresh fails.
+        }
+      }
+      return result;
+    },
+    [adapter, refreshSession]
+  );
+
+  const signOut = useCallback(async (): Promise<AuthActionResult> => {
+    const result = await adapter.signOut();
+    if (result.ok) {
+      refreshSequenceRef.current += 1;
+      setSession(null);
+    }
+    return result;
+  }, [adapter]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
       user: session?.user ?? null,
       loading,
       config,
-      signIn: (email, password) => adapter.signInWithPassword(email, password),
-      signUp: (email, password, metadata) =>
-        adapter.signUpWithPassword(email, password, metadata),
-      resetPassword: (email, redirectTo) =>
-        adapter.resetPasswordForEmail(
-          email,
-          redirectTo ?? config.passwordResetRedirectTo
-        ),
-      signOut: () => adapter.signOut(),
+      signIn,
+      signInWithIdentifier,
+      signUp,
+      resetPassword,
+      changeUsername,
+      refreshSession,
+      signOut,
     }),
-    [adapter, config, loading, session]
+    [
+      session,
+      loading,
+      config,
+      signIn,
+      signInWithIdentifier,
+      signUp,
+      resetPassword,
+      changeUsername,
+      refreshSession,
+      signOut,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

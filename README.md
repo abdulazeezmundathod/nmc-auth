@@ -4,9 +4,9 @@ Package-ready authentication types, Supabase adapter, username utilities, React 
 
 ## Package Scope
 
-- **Core & Adapter (`.` / `./adapters/supabase` / `./types` / `./utils/username`)**: Session mapping, `AuthAdapter` contract (including optional `updatePassword`), `NmcAuthConfig`, TypeScript types, `createSupabaseAuthAdapter` (with `EMAIL_EXISTS`, `USERNAME_TAKEN`, and `USERNAME_LOCKED` error mapping, plus optional `resolveProfileFallback`), and username normalization/validation helpers.
-- **Optional UI (`./ui` / `./styles.css`)**: `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm` (with confirm password), `ForgotPasswordForm`, `UpdatePasswordForm` (`change` and `recovery` modes with session-aware `onReturn` / `returnLabel`), `PasswordInput` (show/hide toggle), `validatePasswordInput`, and CSS-variable-backed base styles with `data-nmc-auth` hooks.
-- **Not included in client bundle**: Database migrations, RLS policies, username registry/audit RPCs, and privileged server/Edge actions (such as user deletion or role assignment).
+- **Core & Adapter (`.` / `./adapters/supabase` / `./types` / `./utils/username`)**: Session mapping, `AuthAdapter` contract (including optional `refreshSession`, `signInWithIdentifier`, `updatePassword`, and `changeUsername`), `NmcAuthConfig`, TypeScript types, `createSupabaseAuthAdapter` (with `EMAIL_EXISTS`, `USERNAME_INVALID`, `USERNAME_TAKEN`, `USERNAME_LOCKED`, and `AUTH_IDENTIFIER_UNSUPPORTED` error mapping, plus optional `resolveProfileFallback`, `resolveEmailForUsername`, and `changeUsername` hooks), and username normalization/validation helpers (`normalizeUsername`, `stripLeadingAt`, `deriveUsernameFromEmail`, `validateUsernameFormat`).
+- **Optional UI (`./ui` / `./styles.css`)**: `AuthProvider`, `useAuth` (including `signInWithIdentifier`, `changeUsername`, and `refreshSession`), `LoginForm` (email or username identifier login), `RegisterForm` (with confirm password), `ForgotPasswordForm`, `UpdatePasswordForm` (`change` and `recovery` modes with session-aware `onReturn` / `returnLabel`), `PasswordInput` (show/hide toggle), `validatePasswordInput`, and CSS-variable-backed base styles with `data-nmc-auth` hooks.
+- **Not included in client bundle**: Database migrations, RLS policies, username registry/audit RPCs, account-enumeration/lock/rate-limit policies, and privileged server/Edge actions (such as user deletion or role assignment).
 
 ## Structure
 
@@ -14,6 +14,11 @@ Package-ready authentication types, Supabase adapter, username utilities, React 
 packages/nmc-auth/
 ├── dist/
 │   └── styles.css
+├── docs/
+│   ├── recipes.md
+│   └── usage.md
+├── scripts/
+│   └── run-tests.mjs
 ├── src/
 │   ├── adapters/
 │   │   ├── supabase.test.ts
@@ -66,7 +71,7 @@ npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git
 Or pin a tag/commit:
 
 ```bash
-npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.10
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.11
 
 ```
 
@@ -75,7 +80,7 @@ Or with a branch/tag in `package.json`:
 ```json
 {
   "dependencies": {
-    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.10"
+    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.11"
   }
 }
 ```
@@ -91,331 +96,112 @@ Or with a branch/tag in `package.json`:
 - `@nmc/nmc-auth` — Public exports (adapter, UI helpers, password validation, username utilities, TypeScript types)
 - `@nmc/nmc-auth/ui` — `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`, `UpdatePasswordForm`, `PasswordInput`, `validatePasswordInput`
 - `@nmc/nmc-auth/adapters/supabase` — `createSupabaseAuthAdapter`
-- `@nmc/nmc-auth/types` — Auth TypeScript types and interfaces (`AuthReturnContext`, `AuthReturnState`, etc.)
-- `@nmc/nmc-auth/utils/username` — `deriveUsernameFromEmail`, `normalizeUsername`, `validateUsernameFormat`, `RESERVED_USERNAMES`
+- `@nmc/nmc-auth/types` — Auth TypeScript types and interfaces (`AuthReturnContext`, `AuthReturnState`, `AuthUser` with optional `pendingEmail`, `UsernameChangeInput`, `UsernameChangeResult`, etc.)
+- `@nmc/nmc-auth/utils/username` — `deriveUsernameFromEmail`, `normalizeUsername`, `stripLeadingAt`, `validateUsernameFormat`, `RESERVED_USERNAMES`
 - `@nmc/nmc-auth/styles.css` — Optional `@layer components` base styles with `--nmc-auth-*` CSS variables
 
-## Usage
+## Documentation
+
+- [Usage & Full Screen Reference](./docs/usage.md) — Complete `AuthProvider` and `AuthScreen` setup with `PASSWORD_RECOVERY` navigation, email-less account fallbacks, and RPC hooks.
+- [App Recipes & Patterns](./docs/recipes.md) — Task-focused snippets for identifier sign-in, profile hydration, atomic username changes, role guards, password flows, and tab/focus sync.
+
+## Quick Start
 
 ```tsx
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import '@nmc/nmc-auth/styles.css';
-import {
-  AuthProvider,
-  createSupabaseAuthAdapter,
-  ForgotPasswordForm,
-  LoginForm,
-  RegisterForm,
-  UpdatePasswordForm,
-  useAuth,
-  type AuthAdapter,
-  type AuthReturnState,
-  type AuthViewMode,
-  type NmcAuthConfig,
-  type UsernameAvailabilityResult,
-} from '@nmc/nmc-auth';
+import { AuthProvider, LoginForm, useAuth, type NmcAuthConfig } from '@nmc/nmc-auth/ui';
+import { createSupabaseAuthAdapter } from '@nmc/nmc-auth/adapters/supabase';
 
 const AUTH_CONFIG: NmcAuthConfig = {
   storageNamespace: 'nmc_app',
-  roles: ['user', 'editor', 'admin'],
   features: {
     allowRegister: true,
     allowForgotPassword: true,
-    requireUsername: false,
+    requireEmailVerificationNote: true,
   },
 };
 
-function createSupabaseBrowserClient(): SupabaseClient {
-  return createClient(
-    import.meta.env.VITE_SUPABASE_URL,
-    import.meta.env.VITE_SUPABASE_ANON_KEY
-  );
-}
+function QuickLogin() {
+  const { user, loading, signInWithIdentifier, signOut } = useAuth();
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
-function isUsernameAvailabilityResult(
-  value: unknown
-): value is UsernameAvailabilityResult {
-  if (!value || typeof value !== 'object') return false;
-  const record = value as Record<string, unknown>;
-  return (
-    typeof record.available === 'boolean' &&
-    typeof record.normalized === 'string' &&
-    (record.suggestions === undefined || Array.isArray(record.suggestions))
-  );
-}
-
-interface AuthScreenProps {
-  adapter: AuthAdapter;
-  supabase: SupabaseClient;
-}
-
-function AuthScreen({ adapter, supabase }: AuthScreenProps) {
-  const { user, session, loading, signIn, signUp, resetPassword, signOut } = useAuth();
-  const [view, setView] = useState<AuthViewMode>('login');
-  // Track authenticated sub-views separately so signed-in users can open password recovery.
-  const [authenticatedView, setAuthenticatedView] = useState<
-    'account' | 'forgot-password'
-  >('account');
-  // Track explicit recovery mode entered via a Supabase PASSWORD_RECOVERY link.
-  const [isRecoveryMode, setIsRecoveryMode] = useState(false);
-
-  useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        setIsRecoveryMode(true);
-        setAuthenticatedView('account');
-        setView('update-password');
-      } else if (event === 'USER_UPDATED' || event === 'SIGNED_OUT') {
-        setIsRecoveryMode(false);
-        setAuthenticatedView('account');
-        if (event === 'SIGNED_OUT') {
-          setView('login');
-        }
-      }
-    });
-
-    return () => {
-      data?.subscription?.unsubscribe();
-    };
-  }, [supabase]);
-
-  // Keep return navigation SSOT-driven via AuthReturnState without hardcoding app routes.
-  const handleReturn = ({ isAuthenticated }: AuthReturnState) => {
-    setIsRecoveryMode(false);
-    setAuthenticatedView('account');
-    if (!isAuthenticated) {
-      setView('login');
-    }
-  };
-
-  if (loading) return <p>Checking session...</p>;
-
-  // Show the recovery form first when the user arrived from a PASSWORD_RECOVERY link.
-  if (isRecoveryMode) {
-    return (
-      <UpdatePasswordForm
-        mode="recovery"
-        returnLabel={session ? 'Back to account' : 'Back to sign in'}
-        onReturn={handleReturn}
-        onSubmit={async ({ newPassword }) => {
-          if (!adapter.updatePassword) {
-            return {
-              ok: false,
-              message: 'Password updates are not supported by this adapter.',
-            };
-          }
-
-          const result = await adapter.updatePassword(newPassword);
-          if (result.ok) {
-            setIsRecoveryMode(false);
-            setAuthenticatedView('account');
-          }
-          return result;
-        }}
-      />
-    );
+  if (loading) {
+    return <p role="status">Checking session...</p>;
   }
 
-  if (user && session) {
+  if (user) {
+    // Prefer displayName, then @username, and finally email or user ID.
     const label =
       user.displayName ??
       (user.username ? `@${user.username}` : (user.email ?? user.id));
 
-    if (authenticatedView === 'forgot-password') {
-      return (
-        <div>
-          <p>Signed in as {label}</p>
-          <ForgotPasswordForm
-            defaultEmail={user.email ?? undefined}
-            returnLabel="Back to account"
-            onSubmit={async ({ email }) => resetPassword(email)}
-            onReturn={handleReturn}
-          />
-        </div>
-      );
-    }
+    const handleSignOut = async () => {
+      setSignOutError(null);
+      const result = await signOut();
+      if (!result.ok) {
+        setSignOutError(result.message ?? 'Could not sign out.');
+      }
+    };
 
     return (
       <div>
         <p>Signed in as {label}</p>
-        <button type="button" onClick={() => void signOut()}>
+        {user.pendingEmail && (
+          <p role="status">Pending email verification: {user.pendingEmail}</p>
+        )}
+        <button type="button" onClick={() => void handleSignOut()}>
           Sign out
         </button>
-
-        {user.email ? (
-          <UpdatePasswordForm
-            mode="change"
-            onForgotPassword={
-              AUTH_CONFIG.features.allowForgotPassword
-                ? () => setAuthenticatedView('forgot-password')
-                : undefined
-            }
-            onReturn={handleReturn}
-            returnLabel="Back to account"
-            onSubmit={async ({ currentPassword, newPassword }) => {
-              if (!user.email || !currentPassword) {
-                return { ok: false, message: 'Current password is required.' };
-              }
-
-              // Re-authenticate intentionally before updating password; note that a failed
-              // updateUser call after signIn can still emit auth state events.
-              const verified = await signIn(user.email, currentPassword);
-              if (!verified.ok) {
-                return { ok: false, message: 'Current password is incorrect.' };
-              }
-
-              if (!adapter.updatePassword) {
-                return {
-                  ok: false,
-                  message: 'Password updates are not supported by this adapter.',
-                };
-              }
-
-              return adapter.updatePassword(newPassword);
-            }}
-          />
-        ) : (
-          <p>
-            Password change requires an email address on your account.
-            {AUTH_CONFIG.features.allowForgotPassword && (
-              <>
-                {' '}
-                Use{' '}
-                <button
-                  type="button"
-                  onClick={() => setAuthenticatedView('forgot-password')}
-                >
-                  Forgot password?
-                </button>{' '}
-                to request recovery options.
-              </>
-            )}
-          </p>
-        )}
+        {signOutError && <p role="alert">{signOutError}</p>}
       </div>
-    );
-  }
-
-  if (view === 'register' && AUTH_CONFIG.features.allowRegister) {
-    return (
-      <RegisterForm
-        autoDeriveUsernameFromEmail={true}
-        requireUsername={AUTH_CONFIG.features.requireUsername}
-        showConfirmPassword={true}
-        usernameCheckDebounceMs={400}
-        onCheckUsername={async (username): Promise<UsernameAvailabilityResult> => {
-          const { data, error } = await supabase.rpc('check_username_availability', {
-            p_username: username,
-          });
-          if (error || !isUsernameAvailabilityResult(data)) {
-            return {
-              available: false,
-              normalized: username,
-              reason: 'unavailable',
-              message: 'Could not verify username right now.',
-              suggestions: [],
-            };
-          }
-          return data;
-        }}
-        onSubmit={async ({ displayName, username, email, password }) => {
-          const result = await signUp(email, password, {
-            display_name: displayName,
-            ...(username ? { username } : {}),
-          });
-
-          if (!result.ok && result.errorCode === 'EMAIL_EXISTS') {
-            return result;
-          }
-
-          if (!result.ok && result.errorCode === 'USERNAME_LOCKED') {
-            return {
-              ok: false,
-              errorCode: result.errorCode,
-              message: 'This username is permanently locked and cannot be reused.',
-            };
-          }
-
-          if (!result.ok && result.errorCode === 'USERNAME_TAKEN') {
-            return {
-              ok: false,
-              errorCode: result.errorCode,
-              message: 'That username is already taken. Please choose another.',
-            };
-          }
-
-          return result;
-        }}
-        onSwitchToLogin={() => setView('login')}
-      />
-    );
-  }
-
-  if (view === 'forgot-password' && AUTH_CONFIG.features.allowForgotPassword) {
-    return (
-      <ForgotPasswordForm
-        returnLabel="Back to sign in"
-        onSubmit={async ({ email }) => resetPassword(email)}
-        onReturn={handleReturn}
-      />
-    );
-  }
-
-  if (view === 'update-password') {
-    return (
-      <UpdatePasswordForm
-        mode="recovery"
-        returnLabel="Back to sign in"
-        onReturn={handleReturn}
-        onSubmit={async ({ newPassword }) => {
-          if (!adapter.updatePassword) {
-            return {
-              ok: false,
-              message: 'Password updates are not supported by this adapter.',
-            };
-          }
-
-          const result = await adapter.updatePassword(newPassword);
-          if (result.ok) {
-            setView('login');
-          }
-          return result;
-        }}
-      />
     );
   }
 
   return (
     <LoginForm
-      onSubmit={async ({ email, password }) => signIn(email, password)}
-      onSwitchToRegister={
-        AUTH_CONFIG.features.allowRegister ? () => setView('register') : undefined
-      }
-      onSwitchToForgotPassword={
-        AUTH_CONFIG.features.allowForgotPassword
-          ? () => setView('forgot-password')
-          : undefined
+      identifierLabel="Email or @username"
+      identifierPlaceholder="name@example.com or @handle"
+      onSubmit={async ({ identifier, password }) =>
+        signInWithIdentifier(identifier, password)
       }
     />
   );
 }
 
-export function App() {
-  const supabase = useMemo(() => createSupabaseBrowserClient(), []);
+export function QuickApp() {
+  const supabase: SupabaseClient = useMemo(
+    () =>
+      createClient(
+        import.meta.env.VITE_SUPABASE_URL,
+        import.meta.env.VITE_SUPABASE_ANON_KEY
+      ),
+    []
+  );
+
   const adapter = useMemo(
     () =>
       createSupabaseAuthAdapter(supabase, {
         resolveProfileFallback: async (userId) => {
+          // Hydrate display_name, username, and fallback pending_email from app profiles.
           const { data, error } = await supabase
             .from('profiles')
-            .select('display_name, username')
+            .select('display_name, username, pending_email')
             .eq('id', userId)
             .maybeSingle();
-          if (error) {
+          return error ? null : data;
+        },
+        resolveEmailForUsername: async (username) => {
+          // Delegate username-to-email resolution to an app-owned RPC.
+          const { data, error } = await supabase.rpc('resolve_login_email', {
+            p_username: username,
+          });
+          if (error || typeof data !== 'string') {
             return null;
           }
-          return data;
+          const trimmed = data.trim();
+          return trimmed.length > 0 ? trimmed : null;
         },
       }),
     [supabase]
@@ -423,7 +209,7 @@ export function App() {
 
   return (
     <AuthProvider adapter={adapter} config={AUTH_CONFIG}>
-      <AuthScreen adapter={adapter} supabase={supabase} />
+      <QuickLogin />
     </AuthProvider>
   );
 }
@@ -435,7 +221,7 @@ export function App() {
 - Uses `oxlint` + `oxlint-tsgolint` for linting and `prettier` for formatting (avoiding `typescript-eslint` peer dependency conflicts).
 - Compiled `dist/` artifacts (JS, `.d.ts`, source maps, and `styles.css`) are tracked in Git so consumers can install without running a `prepare` rebuild script.
 - Single source of truth for auth feature flags lives in `NmcAuthConfig.features`.
-- Database schemas, RLS policies, username registry/audit RPCs, and privileged server/Edge actions remain outside the client package.
+- Database schemas, RLS policies, username registry/audit RPCs, account-enumeration/lock/rate-limit policies, and privileged server/Edge actions remain outside the client package.
 
 ## Build, Typecheck, Lint & Tests
 

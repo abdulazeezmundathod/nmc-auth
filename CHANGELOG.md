@@ -2,6 +2,26 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.11] - 2026-12-29
+
+### Added
+
+- Added `stripLeadingAt` in `src/utils/username.ts` and `NFKC` compatibility normalization in `normalizeUsername`, re-exported from `src/index.ts`.
+- Added `UsernameChangeInput`, `UsernameChangeResult`, and `AUTH_IDENTIFIER_UNSUPPORTED` in `src/types.ts`, plus optional `resolveEmailForUsername` and `changeUsername` hooks on `SupabaseAuthAdapterOptions` and `AuthAdapter`.
+- Added `signInWithIdentifier` and `changeUsername` support in `createSupabaseAuthAdapter` (`src/adapters/supabase.ts`) with enumeration-safe generic error masking for username lookups.
+- Added `signInWithIdentifier`, `changeUsername`, and `refreshSession` to `AuthContextValue` in `src/ui/AuthProvider.tsx`.
+- Added unit tests in `src/utils/username.test.ts` and `src/adapters/supabase.test.ts` covering identifier resolution, leading `@` stripping, enumeration masking, and `changeUsername` delegation.
+- Added format/length validation (`isLikelyUsernameIdentifier` using `DEFAULT_MIN_USERNAME_LENGTH` and `DEFAULT_MAX_USERNAME_LENGTH`) before invoking `resolveEmailForUsername` in `signInWithIdentifier`, masking invalid identifiers identically to missing lookups.
+- Added `docs/usage.md` and `docs/recipes.md` for full-screen integration and task-focused app patterns.
+
+### Changed
+
+- Updated `LoginForm` (`src/ui/LoginForm.tsx`) to accept email or username via `identifier` (`onSubmit({ identifier, password })`) with optional `identifierLabel` and `identifierPlaceholder`.
+- Preserved authoritative `rawSession.user.new_email` over stale `pending_email` profile fallbacks during session hydration in `createSupabaseAuthAdapter`.
+- Expanded `src/adapters/supabase.test.ts` with coverage for authoritative `new_email` precedence, invalid/short username masking, and `changeUsername` hook error propagation.
+- Updated `README.md` with `#v0.2.11` installation tags, a concise quick-start example, links to `docs/usage.md` and `docs/recipes.md`, and restored UX/fallback details (`PASSWORD_RECOVERY` navigation, email-less account fallbacks, `returnLabel`, and explicit `RegisterForm` props).
+- Rebuilt tracked `dist/` artifacts and declarations for `v0.2.11`.
+
 ## [0.2.10] - 2026-12-27
 
 ### Added

@@ -8,7 +8,7 @@ export interface AuthReturnState {
     session: AuthSession | null;
 }
 export type UsernameAvailabilityReason = 'taken' | 'reserved' | 'invalid' | 'unavailable';
-export type AuthErrorCode = 'AUTH_NOT_CONFIGURED' | 'AUTH_SIGN_IN_FAILED' | 'AUTH_SIGN_UP_FAILED' | 'AUTH_RESET_FAILED' | 'AUTH_UPDATE_PASSWORD_FAILED' | 'AUTH_SIGN_OUT_FAILED' | 'EMAIL_EXISTS' | 'USERNAME_TAKEN' | 'USERNAME_LOCKED' | (string & {});
+export type AuthErrorCode = 'AUTH_NOT_CONFIGURED' | 'AUTH_IDENTIFIER_UNSUPPORTED' | 'AUTH_SIGN_IN_FAILED' | 'AUTH_SIGN_UP_FAILED' | 'AUTH_RESET_FAILED' | 'AUTH_UPDATE_PASSWORD_FAILED' | 'AUTH_SIGN_OUT_FAILED' | 'EMAIL_EXISTS' | 'USERNAME_INVALID' | 'USERNAME_TAKEN' | 'USERNAME_LOCKED' | (string & {});
 export interface UsernameValidationResult {
     ok: boolean;
     normalized: string;
@@ -29,10 +29,19 @@ export interface UsernameChangeAuditEntry {
     changedAt: string;
     changedBy?: string | null;
 }
+export interface UsernameChangeInput {
+    userId: string;
+    newUsername: string;
+    currentPassword?: string;
+}
+export interface UsernameChangeResult extends AuthActionResult {
+    username?: string | null;
+}
 export interface AuthUser {
     id: string;
     displayName?: string | null;
     email: string | null;
+    pendingEmail?: string | null;
     username?: string | null;
     role?: string;
     metadata?: Record<string, unknown>;
@@ -56,16 +65,21 @@ export interface AuthSignUpMetadata {
 export interface ProfileFallbackRecord {
     display_name?: string | null;
     username?: string | null;
+    pending_email?: string | null;
 }
 export interface SupabaseAuthAdapterOptions {
     defaultRedirectTo?: string;
     resolveProfileFallback?: (userId: string) => Promise<ProfileFallbackRecord | null>;
+    resolveEmailForUsername?: (username: string) => Promise<string | null>;
+    changeUsername?: (input: UsernameChangeInput) => Promise<UsernameChangeResult>;
 }
 export interface LoginFormProps {
     onSubmit: (values: {
-        email: string;
+        identifier: string;
         password: string;
     }) => Promise<AuthActionResult> | AuthActionResult;
+    identifierLabel?: string;
+    identifierPlaceholder?: string;
     onSwitchToRegister?: () => void;
     onSwitchToForgotPassword?: () => void;
     isSubmitting?: boolean;
@@ -139,11 +153,14 @@ export interface AuthProviderProps {
 }
 export interface AuthAdapter {
     getSession(): Promise<AuthSession | null>;
+    refreshSession?(): Promise<AuthSession | null>;
     onAuthStateChange(callback: (session: AuthSession | null) => void): () => void;
     signInWithPassword(email: string, password: string): Promise<AuthActionResult>;
+    signInWithIdentifier?(identifier: string, password: string): Promise<AuthActionResult>;
     signUpWithPassword(email: string, password: string, metadata?: AuthSignUpMetadata): Promise<AuthActionResult>;
     resetPasswordForEmail(email: string, redirectTo?: string): Promise<AuthActionResult>;
     updatePassword?(newPassword: string): Promise<AuthActionResult>;
+    changeUsername?(input: UsernameChangeInput): Promise<UsernameChangeResult>;
     signOut(): Promise<AuthActionResult>;
 }
 //# sourceMappingURL=types.d.ts.map
