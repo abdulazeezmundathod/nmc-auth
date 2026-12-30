@@ -1,3 +1,4 @@
+// src/index.ts
 export { createSupabaseAuthAdapter } from './adapters/supabase.js';
 export {
   AuthProvider,
@@ -26,6 +27,29 @@ export {
   stripLeadingAt,
   validateUsernameFormat,
 } from './utils/username.js';
+export {
+  BACKUP_ENVELOPE_FORMAT,
+  BACKUP_ENVELOPE_VERSION,
+  DEFAULT_MAX_BACKUP_BYTES,
+  type BackupCipherAlgorithm,
+  type BackupCipherParams,
+  type BackupEnvelope,
+  type BackupEnvelopeMetadata,
+  type BackupKdfAlgorithm,
+  type BackupKdfParams,
+  type BackupRestoreMode,
+  type BackupRestoreOptions,
+  type BackupRestoreResult,
+  type BackupValidationResult,
+} from './types/backup.js';
+export type {
+  AnonymousSignInOptions,
+  ChangeEmailInput,
+  ChangeEmailResult,
+  ClaimAccountInput,
+  ClaimAccountResult,
+  ClaimAccountStrategy,
+} from './types/claim.js';
 export type {
   AuthActionResult,
   AuthAdapter,
