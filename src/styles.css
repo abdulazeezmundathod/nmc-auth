@@ -24,6 +24,15 @@
     color: var(--nmc-auth-text);
   }
 
+  [data-nmc-auth='meta-list'] {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    border-radius: var(--nmc-auth-radius);
+    background-color: var(--nmc-auth-surface);
+    padding: 0.5rem 0.75rem;
+  }
+
   [data-nmc-auth='field'] {
     display: flex;
     flex-direction: column;
@@ -187,6 +196,29 @@
   }
 
   [data-nmc-auth='submit']:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  [data-nmc-auth='secondary-button'] {
+    width: 100%;
+    cursor: pointer;
+    border-radius: var(--nmc-auth-radius);
+    border: 1px solid var(--nmc-auth-border);
+    background-color: var(--nmc-auth-bg);
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    color: var(--nmc-auth-text);
+    transition: background-color 150ms ease;
+  }
+
+  [data-nmc-auth='secondary-button']:hover:not(:disabled) {
+    background-color: var(--nmc-auth-surface);
+  }
+
+  [data-nmc-auth='secondary-button']:disabled {
     cursor: not-allowed;
     opacity: 0.6;
   }

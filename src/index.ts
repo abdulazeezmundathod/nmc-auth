@@ -1,7 +1,8 @@
-// src/index.ts
 export { createSupabaseAuthAdapter } from './adapters/supabase.js';
 export {
   AuthProvider,
+  ChangeEmailForm,
+  ClaimAccountForm,
   ForgotPasswordForm,
   LoginForm,
   PasswordInput,
@@ -10,6 +11,8 @@ export {
   useAuth,
   validatePasswordInput,
   type AuthContextValue,
+  type ChangeEmailFormProps,
+  type ClaimAccountFormProps,
   type ForgotPasswordFormProps,
   type LoginFormProps,
   type PasswordInputProps,

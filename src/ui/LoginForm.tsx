@@ -16,7 +16,10 @@ export function LoginForm({
   identifierPlaceholder = 'name@example.com or username',
   onSwitchToRegister,
   onSwitchToForgotPassword,
+  onContinueAsGuest,
+  guestLabel = 'Continue as guest',
   isSubmitting = false,
+  isGuestSubmitting = false,
   className = '',
 }: LoginFormProps) {
   const identifierId = useId();
@@ -28,6 +31,7 @@ export function LoginForm({
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [guestBusy, setGuestBusy] = useState(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -36,10 +40,13 @@ export function LoginForm({
     };
   }, []);
 
-  const loading = isSubmitting || busy;
+  const submitting = isSubmitting || busy;
+  const guestSubmitting = isGuestSubmitting || guestBusy;
+  const locked = submitting || guestSubmitting;
 
   const handleSubmit = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (locked) return;
     setError(null);
 
     const trimmedIdentifier = identifier.trim();
@@ -65,11 +72,32 @@ export function LoginForm({
     }
   };
 
+  const handleGuestClick = async () => {
+    if (!onContinueAsGuest || locked) return;
+    setError(null);
+    setGuestBusy(true);
+    try {
+      const result = await onContinueAsGuest();
+      if (mountedRef.current && result && !result.ok) {
+        setError(result.message ?? 'Could not start guest session.');
+      }
+    } catch {
+      if (mountedRef.current) {
+        setError('Unexpected error while starting guest session.');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setGuestBusy(false);
+      }
+    }
+  };
+
   return (
     <form
       onSubmit={handleSubmit}
       className={`space-y-4 ${className}`}
       data-nmc-auth="form"
+      aria-busy={locked}
       noValidate
     >
       <div data-nmc-auth="field">
@@ -87,6 +115,7 @@ export function LoginForm({
           autoComplete="username"
           placeholder={identifierPlaceholder}
           required
+          disabled={locked}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errorId : undefined}
           value={identifier}
@@ -108,6 +137,7 @@ export function LoginForm({
           {onSwitchToForgotPassword && (
             <button
               type="button"
+              disabled={locked}
               onClick={onSwitchToForgotPassword}
               className="text-xs font-medium text-blue-600 hover:underline"
               data-nmc-auth="link-button"
@@ -121,6 +151,7 @@ export function LoginForm({
           name="password"
           autoComplete="current-password"
           required
+          disabled={locked}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errorId : undefined}
           value={password}
@@ -142,18 +173,31 @@ export function LoginForm({
 
       <button
         type="submit"
-        disabled={loading}
+        disabled={locked}
         className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
         data-nmc-auth="submit"
       >
-        {loading ? 'Signing in...' : 'Sign in'}
+        {submitting ? 'Signing in...' : 'Sign in'}
       </button>
+
+      {onContinueAsGuest && (
+        <button
+          type="button"
+          disabled={locked}
+          onClick={handleGuestClick}
+          className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          data-nmc-auth="secondary-button"
+        >
+          {guestSubmitting ? 'Starting guest session...' : guestLabel}
+        </button>
+      )}
 
       {onSwitchToRegister && (
         <p className="text-center text-xs text-slate-600" data-nmc-auth="footer">
           Don&apos;t have an account?{' '}
           <button
             type="button"
+            disabled={locked}
             onClick={onSwitchToRegister}
             className="font-medium text-blue-600 hover:underline"
             data-nmc-auth="link-button"

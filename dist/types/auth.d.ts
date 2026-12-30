@@ -85,7 +85,10 @@ export interface LoginFormProps {
     identifierPlaceholder?: string;
     onSwitchToRegister?: () => void;
     onSwitchToForgotPassword?: () => void;
+    onContinueAsGuest?: () => Promise<AuthActionResult | void> | AuthActionResult | void;
+    guestLabel?: string;
     isSubmitting?: boolean;
+    isGuestSubmitting?: boolean;
     className?: string;
 }
 export interface RegisterFormProps {
@@ -129,6 +132,23 @@ export interface UpdatePasswordFormProps {
     returnLabel?: string;
     isSubmitting?: boolean;
     minPasswordLength?: number;
+    className?: string;
+}
+export interface ChangeEmailFormProps {
+    currentEmail?: string | null;
+    pendingEmail?: string | null;
+    onSubmit: (values: ChangeEmailInput) => Promise<ChangeEmailResult> | ChangeEmailResult;
+    onCancel?: () => void;
+    isSubmitting?: boolean;
+    className?: string;
+}
+export interface ClaimAccountFormProps {
+    onSubmit: (values: ClaimAccountInput) => Promise<ClaimAccountResult> | ClaimAccountResult;
+    onSwitchToLogin?: () => void;
+    requireUsername?: boolean;
+    showDisplayNameField?: boolean;
+    minPasswordLength?: number;
+    isSubmitting?: boolean;
     className?: string;
 }
 export interface AuthFeatureFlags {
