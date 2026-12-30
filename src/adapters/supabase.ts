@@ -1,10 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  AnonymousSignInOptions,
   AuthActionResult,
   AuthAdapter,
   AuthErrorCode,
   AuthSession,
   AuthSignUpMetadata,
+  ChangeEmailInput,
+  ChangeEmailResult,
+  ClaimAccountInput,
+  ClaimAccountResult,
   SupabaseAuthAdapterOptions,
   UsernameChangeInput,
   UsernameChangeResult,
@@ -20,6 +25,7 @@ interface RawSupabaseUser {
   id: string;
   email?: string | null;
   new_email?: string | null;
+  is_anonymous?: boolean;
   user_metadata?: Record<string, unknown>;
   app_metadata?: Record<string, unknown>;
 }
@@ -31,7 +37,14 @@ interface RawSupabaseSession {
   user: RawSupabaseUser;
 }
 
+interface ProviderErrorLike {
+  code?: string;
+  message?: string;
+  status?: number;
+}
+
 const GENERIC_LOGIN_FAILURE_MESSAGE = 'Invalid login credentials.';
+const GENERIC_RATE_LIMIT_MESSAGE = 'Too many requests. Please try again later.';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -74,7 +87,22 @@ function isLikelyUsernameIdentifier(normalizedUsername: string): boolean {
   );
 }
 
-function isDuplicateEmailError(error: { code?: string; message?: string }): boolean {
+function isRateLimitedError(error: ProviderErrorLike): boolean {
+  const code = (error.code ?? '').toLowerCase();
+  const message = (error.message ?? '').toLowerCase();
+
+  return (
+    error.status === 429 ||
+    code === 'over_request_rate_limit' ||
+    code === 'over_email_send_rate_limit' ||
+    code === 'too_many_requests' ||
+    code === 'rate_limit_exceeded' ||
+    message.includes('rate limit') ||
+    message.includes('too many requests')
+  );
+}
+
+function isDuplicateEmailError(error: ProviderErrorLike): boolean {
   const code = (error.code ?? '').toLowerCase();
   const message = (error.message ?? '').toLowerCase();
 
@@ -89,12 +117,21 @@ function isDuplicateEmailError(error: { code?: string; message?: string }): bool
   );
 }
 
-function classifySignUpError(error: {
-  code?: string;
-  message?: string;
-}): AuthErrorCode | null {
+function classifySignUpError(error: ProviderErrorLike): AuthErrorCode | null {
+  if (isRateLimitedError(error)) {
+    return 'AUTH_RATE_LIMITED';
+  }
+
   const code = (error.code ?? '').toUpperCase();
   const message = (error.message ?? '').toLowerCase();
+
+  if (
+    code === 'USERNAME_COOLDOWN' ||
+    message.includes('username_cooldown') ||
+    message.includes('username cooldown')
+  ) {
+    return 'USERNAME_COOLDOWN';
+  }
 
   if (
     code === 'USERNAME_LOCKED' ||
@@ -161,6 +198,10 @@ function mapBaseSession(rawSession: unknown): AuthSession | null {
   const sessionPendingEmail = normalizeOptionalString(rawSession.user.new_email);
   const pendingEmail =
     sessionPendingEmail ?? normalizeOptionalString(userMetadata?.pending_email) ?? null;
+  const isAnonymous =
+    typeof rawSession.user.is_anonymous === 'boolean'
+      ? rawSession.user.is_anonymous
+      : undefined;
 
   return {
     accessToken: rawSession.access_token,
@@ -172,6 +213,7 @@ function mapBaseSession(rawSession: unknown): AuthSession | null {
       email: rawSession.user.email ?? null,
       pendingEmail,
       username: username ?? null,
+      isAnonymous,
       role: roleFromApp,
       metadata: userMetadata,
     },
@@ -199,6 +241,15 @@ function createUnconfiguredAuthAdapter(): AuthAdapter {
       return unavailableError;
     },
     async signInWithIdentifier() {
+      return unavailableError;
+    },
+    async signInAnonymously() {
+      return unavailableError;
+    },
+    async claimAccount(): Promise<ClaimAccountResult> {
+      return unavailableError;
+    },
+    async changeEmail(): Promise<ChangeEmailResult> {
       return unavailableError;
     },
     async signUpWithPassword() {
@@ -264,7 +315,6 @@ export function createSupabaseAuthAdapter(
           username: preferProfileOverMetadata
             ? (fallbackUsername ?? mapped.user.username ?? null)
             : (mapped.user.username ?? fallbackUsername ?? null),
-          // Preserve rawSession.user.new_email as authoritative when present.
           pendingEmail: hasSessionPendingEmail
             ? mapped.user.pendingEmail
             : preferProfileOverMetadata
@@ -288,6 +338,14 @@ export function createSupabaseAuthAdapter(
     });
 
     if (error) {
+      if (isRateLimitedError(error)) {
+        return {
+          ok: false,
+          message: GENERIC_RATE_LIMIT_MESSAGE,
+          errorCode: 'AUTH_RATE_LIMITED',
+        };
+      }
+
       return {
         ok: false,
         message: maskProviderMessage ? GENERIC_LOGIN_FAILURE_MESSAGE : error.message,
@@ -322,22 +380,31 @@ export function createSupabaseAuthAdapter(
         }
       }
 
-      // Fall back to cached session hydration when refresh is unavailable or fails.
       const { data, error } = await supabase.auth.getSession();
       if (error) return null;
       return hydrateSession(data.session, true);
     },
 
     onAuthStateChange(callback) {
+      let eventSequence = 0;
+
       const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        const currentSequence = ++eventSequence;
         const preferProfile =
           event === 'INITIAL_SESSION' ||
           event === 'SIGNED_IN' ||
           event === 'USER_UPDATED' ||
           event === 'TOKEN_REFRESHED';
-        void hydrateSession(session, preferProfile).then(callback);
+
+        void hydrateSession(session, preferProfile).then((hydrated) => {
+          // Drop stale async profile resolutions superseded by a newer auth event.
+          if (currentSequence !== eventSequence) return;
+          callback(hydrated);
+        });
       });
+
       return () => {
+        eventSequence += 1;
         data.subscription.unsubscribe();
       };
     },
@@ -380,7 +447,6 @@ export function createSupabaseAuthAdapter(
       try {
         resolvedEmail = await options.resolveEmailForUsername(normalizedUsername);
       } catch {
-        // Mask lookup failures to prevent account enumeration.
         return {
           ok: false,
           message: GENERIC_LOGIN_FAILURE_MESSAGE,
@@ -398,6 +464,161 @@ export function createSupabaseAuthAdapter(
       }
 
       return signInWithPasswordInternal(normalizedEmail, password, true);
+    },
+
+    async signInAnonymously(
+      anonymousOptions?: AnonymousSignInOptions
+    ): Promise<AuthActionResult> {
+      const authWithAnon = supabase.auth as {
+        signInAnonymously?: (params?: {
+          options?: { data?: Record<string, unknown> };
+        }) => Promise<{ error: ProviderErrorLike | null }>;
+      };
+
+      if (!authWithAnon.signInAnonymously) {
+        return {
+          ok: false,
+          message: 'Anonymous sign-in is not supported by this Supabase client.',
+          errorCode: 'AUTH_IDENTIFIER_UNSUPPORTED',
+        };
+      }
+
+      const { error } = await authWithAnon.signInAnonymously(
+        anonymousOptions?.metadata
+          ? { options: { data: anonymousOptions.metadata } }
+          : undefined
+      );
+
+      if (error) {
+        if (isRateLimitedError(error)) {
+          return {
+            ok: false,
+            message: GENERIC_RATE_LIMIT_MESSAGE,
+            errorCode: 'AUTH_RATE_LIMITED',
+          };
+        }
+        return {
+          ok: false,
+          message: error.message ?? 'Could not start a guest session.',
+          errorCode: error.code ?? 'AUTH_SIGN_IN_FAILED',
+        };
+      }
+
+      return { ok: true, message: 'Guest session started.' };
+    },
+
+    async claimAccount(input: ClaimAccountInput): Promise<ClaimAccountResult> {
+      const normalizedEmail = input.email.trim().toLowerCase();
+      if (!isEmailIdentifier(normalizedEmail)) {
+        return {
+          ok: false,
+          message: 'Please enter a valid email address.',
+          errorCode: 'AUTH_SIGN_UP_FAILED',
+        };
+      }
+
+      const metadata: Record<string, unknown> = {};
+      const displayName = normalizeOptionalString(input.displayName);
+      const username = mapUsername(input.username);
+      if (displayName) metadata.display_name = displayName;
+      if (username) metadata.username = username;
+
+      const { data, error } = await supabase.auth.updateUser({
+        email: normalizedEmail,
+        password: input.password,
+        ...(Object.keys(metadata).length > 0 ? { data: metadata } : {}),
+      });
+
+      if (error) {
+        if (isRateLimitedError(error)) {
+          return {
+            ok: false,
+            message: GENERIC_RATE_LIMIT_MESSAGE,
+            errorCode: 'AUTH_RATE_LIMITED',
+          };
+        }
+
+        const classified = classifySignUpError(error);
+        if (classified === 'EMAIL_EXISTS') {
+          return {
+            ok: false,
+            message: `If ${normalizedEmail} is already registered, sign in to that account instead.`,
+            errorCode: 'CLAIM_CONFLICT',
+          };
+        }
+        if (classified === 'USERNAME_TAKEN' || classified === 'USERNAME_LOCKED') {
+          return {
+            ok: false,
+            message:
+              classified === 'USERNAME_LOCKED'
+                ? 'This username is permanently locked and cannot be reused.'
+                : 'This username is taken. Please choose another.',
+            errorCode: classified,
+          };
+        }
+
+        return {
+          ok: false,
+          message: error.message,
+          errorCode: error.code ?? 'AUTH_SIGN_UP_FAILED',
+        };
+      }
+
+      const user = data?.user as RawSupabaseUser | undefined;
+      return {
+        ok: true,
+        requiresVerification: true,
+        pendingEmail: normalizeOptionalString(user?.new_email) ?? normalizedEmail,
+        userId: user?.id,
+        message: `Verification link sent to ${normalizedEmail}. Confirm your email to finish claiming this account.`,
+      };
+    },
+
+    async changeEmail(input: ChangeEmailInput): Promise<ChangeEmailResult> {
+      const normalizedEmail = input.newEmail.trim().toLowerCase();
+      if (!isEmailIdentifier(normalizedEmail)) {
+        return {
+          ok: false,
+          message: 'Please enter a valid email address.',
+          errorCode: 'AUTH_UPDATE_PASSWORD_FAILED',
+        };
+      }
+
+      const targetRedirect = input.redirectTo ?? options.defaultRedirectTo;
+      const { data, error } = await supabase.auth.updateUser(
+        { email: normalizedEmail },
+        targetRedirect ? { emailRedirectTo: targetRedirect } : undefined
+      );
+
+      if (error) {
+        if (isRateLimitedError(error)) {
+          return {
+            ok: false,
+            message: GENERIC_RATE_LIMIT_MESSAGE,
+            errorCode: 'AUTH_RATE_LIMITED',
+          };
+        }
+        if (isDuplicateEmailError(error)) {
+          return {
+            ok: false,
+            message: `If ${normalizedEmail} is available, a confirmation link will be sent.`,
+            errorCode: 'EMAIL_EXISTS',
+          };
+        }
+        return {
+          ok: false,
+          message: error.message,
+          errorCode: error.code ?? 'AUTH_SIGN_UP_FAILED',
+        };
+      }
+
+      const user = data?.user as RawSupabaseUser | undefined;
+      return {
+        ok: true,
+        pendingEmail: normalizeOptionalString(user?.new_email) ?? normalizedEmail,
+        requiresDualConfirmation: true,
+        message: `Confirmation link sent to ${normalizedEmail}.`,
+      };
     },
 
     async signUpWithPassword(
@@ -431,6 +652,20 @@ export function createSupabaseAuthAdapter(
 
       if (error) {
         const signUpErrorCode = classifySignUpError(error);
+        if (signUpErrorCode === 'AUTH_RATE_LIMITED') {
+          return {
+            ok: false,
+            message: GENERIC_RATE_LIMIT_MESSAGE,
+            errorCode: 'AUTH_RATE_LIMITED',
+          };
+        }
+        if (signUpErrorCode === 'USERNAME_COOLDOWN') {
+          return {
+            ok: false,
+            message: 'Username was changed recently. Please wait before trying again.',
+            errorCode: 'USERNAME_COOLDOWN',
+          };
+        }
         if (signUpErrorCode === 'USERNAME_LOCKED') {
           return {
             ok: false,
@@ -482,6 +717,13 @@ export function createSupabaseAuthAdapter(
       );
 
       if (error) {
+        if (isRateLimitedError(error)) {
+          return {
+            ok: false,
+            message: GENERIC_RATE_LIMIT_MESSAGE,
+            errorCode: 'AUTH_RATE_LIMITED',
+          };
+        }
         return {
           ok: false,
           message: error.message,
@@ -499,6 +741,13 @@ export function createSupabaseAuthAdapter(
       const { error } = await supabase.auth.updateUser({ password: newPassword });
 
       if (error) {
+        if (isRateLimitedError(error)) {
+          return {
+            ok: false,
+            message: GENERIC_RATE_LIMIT_MESSAGE,
+            errorCode: 'AUTH_RATE_LIMITED',
+          };
+        }
         return {
           ok: false,
           message: error.message,

@@ -1,4 +1,4 @@
-import type { AuthActionResult, AuthProviderProps, AuthSession, AuthSignUpMetadata, AuthUser, NmcAuthConfig, UsernameChangeInput, UsernameChangeResult } from '../types.js';
+import type { AnonymousSignInOptions, AuthActionResult, AuthProviderProps, AuthSession, AuthSignUpMetadata, AuthUser, ChangeEmailInput, ChangeEmailResult, ClaimAccountInput, ClaimAccountResult, NmcAuthConfig, UsernameChangeInput, UsernameChangeResult } from '../types.js';
 export interface AuthContextValue {
     session: AuthSession | null;
     user: AuthUser | null;
@@ -6,6 +6,9 @@ export interface AuthContextValue {
     config: NmcAuthConfig;
     signIn: (email: string, password: string) => Promise<AuthActionResult>;
     signInWithIdentifier: (identifier: string, password: string) => Promise<AuthActionResult>;
+    signInAnonymously: (options?: AnonymousSignInOptions) => Promise<AuthActionResult>;
+    claimAccount: (input: ClaimAccountInput) => Promise<ClaimAccountResult>;
+    changeEmail: (input: ChangeEmailInput) => Promise<ChangeEmailResult>;
     signUp: (email: string, password: string, metadata?: AuthSignUpMetadata) => Promise<AuthActionResult>;
     resetPassword: (email: string, redirectTo?: string) => Promise<AuthActionResult>;
     changeUsername: (input: UsernameChangeInput) => Promise<UsernameChangeResult>;

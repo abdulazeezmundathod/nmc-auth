@@ -11,6 +11,7 @@ function mergeUserFields(prevUser, nextUser) {
         displayName: nextUser.displayName ?? prevUser.displayName ?? null,
         username: nextUser.username ?? prevUser.username ?? null,
         pendingEmail: nextUser.pendingEmail ?? prevUser.pendingEmail ?? null,
+        isAnonymous: nextUser.isAnonymous ?? prevUser.isAnonymous,
     };
 }
 export function AuthProvider({ adapter, config, children }) {
@@ -36,7 +37,8 @@ export function AuthProvider({ adapter, config, children }) {
                     prev.user.username === mergedUser.username &&
                     prev.user.displayName === mergedUser.displayName &&
                     prev.user.email === mergedUser.email &&
-                    prev.user.pendingEmail === mergedUser.pendingEmail
+                    prev.user.pendingEmail === mergedUser.pendingEmail &&
+                    prev.user.isAnonymous === mergedUser.isAnonymous
                     ? { ...mergedUser }
                     : mergedUser,
             };
@@ -81,6 +83,75 @@ export function AuthProvider({ adapter, config, children }) {
     const signInWithIdentifier = useCallback((identifier, password) => adapter.signInWithIdentifier
         ? adapter.signInWithIdentifier(identifier, password)
         : adapter.signInWithPassword(identifier, password), [adapter]);
+    const signInAnonymously = useCallback(async (options) => {
+        if (!adapter.signInAnonymously) {
+            return {
+                ok: false,
+                message: 'Anonymous sign-in is not supported by this adapter.',
+                errorCode: 'AUTH_IDENTIFIER_UNSUPPORTED',
+            };
+        }
+        const result = await adapter.signInAnonymously(options);
+        if (result.ok) {
+            try {
+                await refreshSession();
+            }
+            catch {
+                // Listener hydration will sync the session when available.
+            }
+        }
+        return result;
+    }, [adapter, refreshSession]);
+    const claimAccount = useCallback(async (input) => {
+        if (!adapter.claimAccount) {
+            return {
+                ok: false,
+                message: 'Account claiming is not supported by this adapter.',
+                errorCode: 'AUTH_IDENTIFIER_UNSUPPORTED',
+            };
+        }
+        const result = await adapter.claimAccount(input);
+        if (result.ok) {
+            try {
+                await refreshSession();
+            }
+            catch {
+                // Listener hydration will sync the claimed session when available.
+            }
+        }
+        return result;
+    }, [adapter, refreshSession]);
+    const changeEmail = useCallback(async (input) => {
+        if (!adapter.changeEmail) {
+            return {
+                ok: false,
+                message: 'Email changes are not supported by this adapter.',
+                errorCode: 'AUTH_IDENTIFIER_UNSUPPORTED',
+            };
+        }
+        const result = await adapter.changeEmail(input);
+        if (result.ok) {
+            const nextPendingEmail = result.pendingEmail !== undefined
+                ? result.pendingEmail
+                : input.newEmail.trim().toLowerCase();
+            setSession((prev) => prev
+                ? {
+                    ...prev,
+                    user: {
+                        ...prev.user,
+                        pendingEmail: nextPendingEmail,
+                    },
+                }
+                : prev);
+            try {
+                await refreshSession();
+            }
+            catch {
+                // Keep optimistic pendingEmail when background hydration fails.
+            }
+        }
+        return result;
+    }, [adapter, refreshSession]);
     const signUp = useCallback((email, password, metadata) => adapter.signUpWithPassword(email, password, metadata), [adapter]);
     const resetPassword = useCallback((email, redirectTo) => adapter.resetPasswordForEmail(email, redirectTo ?? config.passwordResetRedirectTo), [adapter, config.passwordResetRedirectTo]);
     const changeUsername = useCallback(async (input) => {
@@ -128,6 +199,9 @@ export function AuthProvider({ adapter, config, children }) {
         config,
         signIn,
         signInWithIdentifier,
+        signInAnonymously,
+        claimAccount,
+        changeEmail,
         signUp,
         resetPassword,
         changeUsername,
@@ -139,6 +213,9 @@ export function AuthProvider({ adapter, config, children }) {
         config,
         signIn,
         signInWithIdentifier,
+        signInAnonymously,
+        claimAccount,
+        changeEmail,
         signUp,
         resetPassword,
         changeUsername,

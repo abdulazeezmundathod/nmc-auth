@@ -8,11 +8,16 @@ import {
   useState,
 } from 'react';
 import type {
+  AnonymousSignInOptions,
   AuthActionResult,
   AuthProviderProps,
   AuthSession,
   AuthSignUpMetadata,
   AuthUser,
+  ChangeEmailInput,
+  ChangeEmailResult,
+  ClaimAccountInput,
+  ClaimAccountResult,
   NmcAuthConfig,
   UsernameChangeInput,
   UsernameChangeResult,
@@ -29,6 +34,9 @@ export interface AuthContextValue {
     identifier: string,
     password: string
   ) => Promise<AuthActionResult>;
+  signInAnonymously: (options?: AnonymousSignInOptions) => Promise<AuthActionResult>;
+  claimAccount: (input: ClaimAccountInput) => Promise<ClaimAccountResult>;
+  changeEmail: (input: ChangeEmailInput) => Promise<ChangeEmailResult>;
   signUp: (
     email: string,
     password: string,
@@ -52,6 +60,7 @@ function mergeUserFields(prevUser: AuthUser | null, nextUser: AuthUser): AuthUse
     displayName: nextUser.displayName ?? prevUser.displayName ?? null,
     username: nextUser.username ?? prevUser.username ?? null,
     pendingEmail: nextUser.pendingEmail ?? prevUser.pendingEmail ?? null,
+    isAnonymous: nextUser.isAnonymous ?? prevUser.isAnonymous,
   };
 }
 
@@ -84,7 +93,8 @@ export function AuthProvider({ adapter, config, children }: AuthProviderProps) {
           prev.user.username === mergedUser.username &&
           prev.user.displayName === mergedUser.displayName &&
           prev.user.email === mergedUser.email &&
-          prev.user.pendingEmail === mergedUser.pendingEmail
+          prev.user.pendingEmail === mergedUser.pendingEmail &&
+          prev.user.isAnonymous === mergedUser.isAnonymous
             ? { ...mergedUser }
             : mergedUser,
       };
@@ -140,6 +150,92 @@ export function AuthProvider({ adapter, config, children }: AuthProviderProps) {
         ? adapter.signInWithIdentifier(identifier, password)
         : adapter.signInWithPassword(identifier, password),
     [adapter]
+  );
+
+  const signInAnonymously = useCallback(
+    async (options?: AnonymousSignInOptions): Promise<AuthActionResult> => {
+      if (!adapter.signInAnonymously) {
+        return {
+          ok: false,
+          message: 'Anonymous sign-in is not supported by this adapter.',
+          errorCode: 'AUTH_IDENTIFIER_UNSUPPORTED',
+        };
+      }
+
+      const result = await adapter.signInAnonymously(options);
+      if (result.ok) {
+        try {
+          await refreshSession();
+        } catch {
+          // Listener hydration will sync the session when available.
+        }
+      }
+      return result;
+    },
+    [adapter, refreshSession]
+  );
+
+  const claimAccount = useCallback(
+    async (input: ClaimAccountInput): Promise<ClaimAccountResult> => {
+      if (!adapter.claimAccount) {
+        return {
+          ok: false,
+          message: 'Account claiming is not supported by this adapter.',
+          errorCode: 'AUTH_IDENTIFIER_UNSUPPORTED',
+        };
+      }
+
+      const result = await adapter.claimAccount(input);
+      if (result.ok) {
+        try {
+          await refreshSession();
+        } catch {
+          // Listener hydration will sync the claimed session when available.
+        }
+      }
+      return result;
+    },
+    [adapter, refreshSession]
+  );
+
+  const changeEmail = useCallback(
+    async (input: ChangeEmailInput): Promise<ChangeEmailResult> => {
+      if (!adapter.changeEmail) {
+        return {
+          ok: false,
+          message: 'Email changes are not supported by this adapter.',
+          errorCode: 'AUTH_IDENTIFIER_UNSUPPORTED',
+        };
+      }
+
+      const result = await adapter.changeEmail(input);
+      if (result.ok) {
+        const nextPendingEmail =
+          result.pendingEmail !== undefined
+            ? result.pendingEmail
+            : input.newEmail.trim().toLowerCase();
+
+        setSession((prev) =>
+          prev
+            ? {
+                ...prev,
+                user: {
+                  ...prev.user,
+                  pendingEmail: nextPendingEmail,
+                },
+              }
+            : prev
+        );
+
+        try {
+          await refreshSession();
+        } catch {
+          // Keep optimistic pendingEmail when background hydration fails.
+        }
+      }
+      return result;
+    },
+    [adapter, refreshSession]
   );
 
   const signUp = useCallback(
@@ -213,6 +309,9 @@ export function AuthProvider({ adapter, config, children }: AuthProviderProps) {
       config,
       signIn,
       signInWithIdentifier,
+      signInAnonymously,
+      claimAccount,
+      changeEmail,
       signUp,
       resetPassword,
       changeUsername,
@@ -225,6 +324,9 @@ export function AuthProvider({ adapter, config, children }: AuthProviderProps) {
       config,
       signIn,
       signInWithIdentifier,
+      signInAnonymously,
+      claimAccount,
+      changeEmail,
       signUp,
       resetPassword,
       changeUsername,
