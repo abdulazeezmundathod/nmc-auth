@@ -2,6 +2,63 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.3.4] - 2026-12-30
+
+### Changed
+
+- Hardened `scripts/run-tests.mjs` with pre-compile `.test-dist` cleanup and safer exit-code resolution.
+- Extended `package.json` `format` and `format:check` scripts to cover `docs/**/*.md`.
+- Updated `README.md`, `docs/usage.md`, and `docs/recipes.md` for the `v0.3.x` subpath exports (`./backup`), account lifecycle components, optional guest login, and package scope boundaries.
+
+## [0.3.3] - 2026-12-30
+
+### Added
+
+- Added `ChangeEmailForm` (`src/ui/ChangeEmailForm.tsx`) with current/pending email status, validation, `aria-busy`, `role="alert"` / `role="status"`, and `mountedRef` unmount safety.
+- Added `ClaimAccountForm` (`src/ui/ClaimAccountForm.tsx`) for guest-to-permanent account claiming with `PasswordInput` reuse, `CLAIM_CONFLICT` sign-in guidance, and `mountedRef` unmount safety.
+- Added `src/ui/uiForms.test.ts` to verify callable UI form exports and props contracts.
+
+### Changed
+
+- Extended `LoginForm` and `LoginFormProps` with optional `onContinueAsGuest`, `guestLabel`, and `isGuestSubmitting` props while keeping double-click locking across submit flows.
+- Exported `ChangeEmailForm`, `ClaimAccountForm`, and their props types from `./ui` and the root barrel.
+- Expanded `src/styles.css` (`@layer components`, `--nmc-auth-*`, `data-nmc-auth`) with styles for `meta-list` and `secondary-button`.
+
+## [0.3.2] - 2026-12-30
+
+### Added
+
+- Added Web Crypto (`crypto.subtle`) PBKDF2-SHA256 + AES-GCM AEAD encryption and decryption (`encryptBackupPayload`, `decryptBackupPayload`) in `src/backup/crypto.ts` with domain-bound AAD and browser/Node-compatible base64 helpers.
+- Added `restoreBackupEnvelope` (`src/backup/restore.ts`) supporting `merge` and `replace` modes, size/schema pre-flight checks, decrypt-before-touch, and safety snapshot rollback.
+- Added `src/backup/index.ts` and `src/backup/crypto.test.ts` covering round-trip encryption, wrong passphrase/AAD tampering, and rollback behavior.
+
+### Changed
+
+- Wired `./backup` subpath export in `package.json` to `dist/backup/index.js`.
+
+## [0.3.1] - 2026-12-30
+
+### Added
+
+- Added optional `signInAnonymously`, `claimAccount`, and `changeEmail` support to `createSupabaseAuthAdapter` and `AuthProvider` / `useAuth`.
+
+### Changed
+
+- Mapped `is_anonymous` and `new_email` from Supabase sessions into `AuthUser.isAnonymous` and `AuthUser.pendingEmail`.
+- Added error mapping for `AUTH_RATE_LIMITED`, `USERNAME_COOLDOWN`, and `CLAIM_CONFLICT`.
+- Added `onAuthStateChange` stale-async race guards and expanded `src/adapters/supabase.test.ts`.
+
+## [0.3.0] - 2026-12-30
+
+### Added
+
+- Split `src/types.ts` into modular contracts (`src/types/auth.ts`, `src/types/backup.ts`, `src/types/claim.ts`) while keeping `src/types.ts` as a backward-compatible barrel.
+- Added encrypted backup envelope schema validation (`src/backup/schema.ts` and `src/backup/schema.test.ts`).
+
+### Changed
+
+- Expanded `AuthErrorCode` with rate-limit, username cooldown, claim conflict, and `BACKUP_*` codes.
+
 ## [0.2.12] - 2026-12-30
 
 ### Added

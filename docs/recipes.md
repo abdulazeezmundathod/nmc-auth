@@ -1,17 +1,16 @@
-
 # App Recipes & Patterns (@nmc/nmc-auth)
 
-Practical, copy-pasteable recipes for common application workflows built on top of `@nmc/nmc-auth`.
+Practical, copy-pasteable recipes for common application workflows built on top of `@nmc/nmc-auth` (`v0.3.x`).
 
-## 1. Email or `@username` Sign-In
+## 1. Email or `@username` Sign-In & Optional Guest Access
 
-`LoginForm` submits `{ identifier, password }`. Passing it into `signInWithIdentifier` automatically handles email inputs directly and routes handles through `resolveEmailForUsername` with enumeration-safe masking.
+`LoginForm` submits `{ identifier, password }`. Passing it into `signInWithIdentifier` automatically handles email inputs directly and routes handles through `resolveEmailForUsername` with enumeration-safe masking. Guest access remains optional via `onContinueAsGuest`.
 
 ```tsx
 import { LoginForm, useAuth } from '@nmc/nmc-auth/ui';
 
 export function IdentifierLoginCard() {
-  const { signInWithIdentifier } = useAuth();
+  const { signInWithIdentifier, signInAnonymously } = useAuth();
 
   return (
     <LoginForm
@@ -20,15 +19,42 @@ export function IdentifierLoginCard() {
       onSubmit={async ({ identifier, password }) =>
         signInWithIdentifier(identifier, password)
       }
+      // Keep guest sign-in optional so non-guest apps do not render it.
+      onContinueAsGuest={async () => signInAnonymously()}
+      guestLabel="Continue as guest"
     />
   );
 }
-
 ```
 
-## 2. Atomic Username Change & Error Code Mapping
+## 2. Claiming a Guest Account (`ClaimAccountForm`)
 
-Validate format client-side first, then invoke `changeUsername` so the backend RPC enforces uniqueness, locks, cooldowns, and audit logs. Only clear the input after a confirmed success response.
+Use `ClaimAccountForm` when `user?.isAnonymous` is true so users can attach an email, password, and optional profile metadata without losing their local session. Handle `CLAIM_CONFLICT` by guiding them to sign in to the existing account.
+
+```tsx
+import { ClaimAccountForm, useAuth } from '@nmc/nmc-auth/ui';
+
+export function ClaimGuestAccountCard({
+  onSwitchToLogin,
+}: {
+  onSwitchToLogin?: () => void;
+}) {
+  const { user, claimAccount } = useAuth();
+
+  if (!user?.isAnonymous) return null;
+
+  return (
+    <ClaimAccountForm
+      onSubmit={async (values) => claimAccount(values)}
+      onSwitchToLogin={onSwitchToLogin}
+    />
+  );
+}
+```
+
+## 3. Atomic Username Change & Error Code Mapping
+
+Validate format client-side first, then invoke `changeUsername` so the backend RPC enforces uniqueness, locks, cooldowns (`USERNAME_COOLDOWN`), and audit logs. Only clear the input after a confirmed success response.
 
 ```tsx
 import { useState, type FormEvent } from 'react';
@@ -58,6 +84,11 @@ export function UsernameSettingsForm() {
       switch (result.errorCode) {
         case 'AUTH_IDENTIFIER_UNSUPPORTED':
           setFeedback('Username changes are disabled for this client.');
+          break;
+        case 'USERNAME_COOLDOWN':
+          setFeedback(
+            'Username was changed recently. Please wait before trying again.'
+          );
           break;
         case 'USERNAME_LOCKED':
           setFeedback('This username is locked and cannot be reassigned.');
@@ -91,10 +122,9 @@ export function UsernameSettingsForm() {
     </form>
   );
 }
-
 ```
 
-## 3. Protected Routes & Role-Based UI
+## 4. Protected Routes & Role-Based UI
 
 Use `loading`, `session`, and `user.role` as the single source of truth for route guards. When enforcing strict RBAC, require an explicit role match rather than allowing missing roles.
 
@@ -124,10 +154,9 @@ export function RoleGate({
 
   return <>{children}</>;
 }
-
 ```
 
-## 4. Cross-Tab Focus & Visibility Session Sync
+## 5. Cross-Tab Focus & Visibility Session Sync
 
 When profiles or email verification states change in another tab or SQL session, trigger a throttled `refreshSession()` when online and visible.
 
@@ -159,15 +188,14 @@ export function useSessionSyncOnFocus(cooldownMs = 5000) {
     };
   }, [session, refreshSession, cooldownMs]);
 }
-
 ```
 
-## 5. Pending Email Verification Banner
+## 6. Pending Email Verification Banner & `ChangeEmailForm`
 
-Surface `user.pendingEmail` while Supabase awaits confirmation on a requested email change.
+Surface `user.pendingEmail` while Supabase awaits confirmation on a requested email change, and pair it with `ChangeEmailForm`.
 
 ```tsx
-import { useAuth } from '@nmc/nmc-auth/ui';
+import { ChangeEmailForm, useAuth } from '@nmc/nmc-auth/ui';
 
 export function PendingEmailNotice() {
   const { user } = useAuth();
@@ -180,9 +208,68 @@ export function PendingEmailNotice() {
   );
 }
 
+export function EmailChangeSection() {
+  const { user, changeEmail } = useAuth();
+  if (!user) return null;
+
+  return (
+    <ChangeEmailForm
+      currentEmail={user.email}
+      pendingEmail={user.pendingEmail}
+      onSubmit={async (values) => changeEmail(values)}
+    />
+  );
+}
 ```
 
-## 6. Sign-Out Error Handling
+## 7. Encrypted Backup & Restore with Snapshot Rollback (`@nmc/nmc-auth/backup`)
+
+Encrypt user state before writing a `.json` backup, and restore through `restoreBackupEnvelope` so failed writes roll back a safety snapshot.
+
+```tsx
+import { encryptBackupPayload, restoreBackupEnvelope } from '@nmc/nmc-auth/backup';
+
+export async function exportEncryptedBackup(
+  appNamespace: string,
+  passphrase: string,
+  payload: unknown
+): Promise<string> {
+  const envelope = await encryptBackupPayload({
+    appNamespace,
+    passphrase,
+    payload,
+  });
+  return JSON.stringify(envelope, null, 2);
+}
+
+export async function importEncryptedBackup<TState>(params: {
+  appNamespace: string;
+  passphrase: string;
+  rawJson: string;
+  readState: () => Promise<TState>;
+  writeState: (next: TState) => Promise<void>;
+}) {
+  return restoreBackupEnvelope<TState, TState>({
+    rawInput: params.rawJson,
+    passphrase: params.passphrase,
+    mode: 'replace',
+    appNamespace: params.appNamespace,
+    createSafetySnapshot: params.readState,
+    applyPayload: async (payload) => {
+      await params.writeState(payload);
+    },
+    rollbackSafetySnapshot: async (snapshot) => {
+      try {
+        await params.writeState(snapshot);
+      } catch (rollbackError) {
+        console.error('Failed to roll back backup snapshot:', rollbackError);
+      }
+    },
+  });
+}
+```
+
+## 8. Sign-Out Error Handling
 
 Check `{ ok, message }` from `signOut()` so failed sign-outs surface feedback instead of failing silently.
 
@@ -211,5 +298,4 @@ export function SignOutButton() {
     </div>
   );
 }
-
 ```

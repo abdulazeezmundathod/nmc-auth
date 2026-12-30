@@ -24,8 +24,21 @@ function collectTestFiles(dir) {
   return files.sort();
 }
 
+function resolveExitCode(error) {
+  if (typeof error === 'object' && error !== null && 'status' in error) {
+    const status = Number(error.status);
+    if (Number.isInteger(status) && status > 0) {
+      return status;
+    }
+  }
+  return 1;
+}
+
 function run() {
   try {
+    // Remove any leftover test build artifacts before compiling.
+    fs.rmSync(OUT_DIR, { recursive: true, force: true });
+
     execFileSync(
       process.execPath,
       [TSC_ENTRY, '-p', TSCONFIG_TEST, '--noEmit', 'false', '--outDir', OUT_DIR],
@@ -46,11 +59,7 @@ function run() {
     );
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
-    const status =
-      typeof error === 'object' && error !== null && 'status' in error
-        ? Number(error.status)
-        : 1;
-    process.exitCode = Number.isInteger(status) && status > 0 ? status : 1;
+    process.exitCode = resolveExitCode(error);
   } finally {
     fs.rmSync(OUT_DIR, { recursive: true, force: true });
   }

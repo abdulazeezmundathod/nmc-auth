@@ -1,6 +1,6 @@
 # Usage Guide (@nmc/nmc-auth)
 
-Complete integration guide for wiring `createSupabaseAuthAdapter`, `AuthProvider`, and `AuthScreen` in a React + Vite + Supabase application.
+Complete integration guide for wiring `createSupabaseAuthAdapter`, `AuthProvider`, `AuthScreen`, the `v0.3.x` account lifecycle forms (`ChangeEmailForm`, `ClaimAccountForm`, optional guest login), and encrypted backups (`@nmc/nmc-auth/backup`) in a React + Vite + Supabase application.
 
 ## Adapter & Provider Setup
 
@@ -8,7 +8,39 @@ Supply app-owned hooks so the library stays decoupled from database schemas and 
 
 - `resolveProfileFallback`: Hydrates `display_name`, `username`, and fallback `pending_email` from `public.profiles` (while keeping `rawSession.user.new_email` authoritative).
 - `resolveEmailForUsername`: Resolves a normalized handle to a verified email via a server/RPC lookup.
-- `changeUsername`: Executes atomic username updates, lock checks, cooldowns, and audit logging.
+- `changeUsername`: Executes atomic username updates, lock checks, cooldowns (`USERNAME_COOLDOWN`), and audit logging.
+- Optional adapter methods in `v0.3.1+`: `signInAnonymously`, `claimAccount`, `changeEmail`, and `refreshSession`.
+
+## Encrypted Backup & Restore (`@nmc/nmc-auth/backup`)
+
+For client-side `.json` export/import using Web Crypto (PBKDF2-SHA256 + AES-GCM AEAD) and snapshot rollback:
+
+```ts
+import { encryptBackupPayload, restoreBackupEnvelope } from '@nmc/nmc-auth/backup';
+
+const envelope = await encryptBackupPayload({
+  appNamespace: 'nmc_app',
+  passphrase: userPassphrase,
+  payload: { items: [] },
+  metadata: { itemCount: 0, payloadVersion: 1 },
+});
+
+const restored = await restoreBackupEnvelope({
+  rawInput: JSON.stringify(envelope),
+  passphrase: userPassphrase,
+  mode: 'replace',
+  appNamespace: 'nmc_app',
+  expectedPayloadVersion: 1,
+  createSafetySnapshot: () => ({ items: [] }),
+  applyPayload: async (payload) => {
+    const record = payload as { items?: unknown[] };
+    return Array.isArray(record.items) ? record.items.length : 0;
+  },
+  rollbackSafetySnapshot: async () => {
+    // Restore previous app state on failure.
+  },
+});
+```
 
 ## Full `AuthScreen` Example
 
@@ -18,6 +50,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import '@nmc/nmc-auth/styles.css';
 import {
   AuthProvider,
+  ChangeEmailForm,
+  ClaimAccountForm,
   ForgotPasswordForm,
   LoginForm,
   RegisterForm,
@@ -39,7 +73,6 @@ const AUTH_CONFIG: NmcAuthConfig = {
     allowRegister: true,
     allowForgotPassword: true,
     requireUsername: false,
-    requireEmailVerificationNote: true,
   },
 };
 
@@ -73,6 +106,9 @@ function AuthScreen({ adapter, supabase }: AuthScreenProps) {
     session,
     loading,
     signInWithIdentifier,
+    signInAnonymously,
+    claimAccount,
+    changeEmail,
     signUp,
     resetPassword,
     changeUsername,
@@ -81,9 +117,9 @@ function AuthScreen({ adapter, supabase }: AuthScreenProps) {
   } = useAuth();
 
   const [view, setView] = useState<AuthViewMode>('login');
-  // Track authenticated sub-views separately so signed-in users can open password recovery.
+  // Track authenticated sub-views separately so signed-in users can open recovery, email change, or claim flows.
   const [authenticatedView, setAuthenticatedView] = useState<
-    'account' | 'forgot-password'
+    'account' | 'forgot-password' | 'change-email' | 'claim-account'
   >('account');
   // Track explicit recovery mode entered via a Supabase PASSWORD_RECOVERY link.
   const [isRecoveryMode, setIsRecoveryMode] = useState(false);
@@ -178,6 +214,36 @@ function AuthScreen({ adapter, supabase }: AuthScreenProps) {
       );
     }
 
+    if (authenticatedView === 'change-email') {
+      return (
+        <div>
+          <p>Signed in as {label}</p>
+          <ChangeEmailForm
+            currentEmail={user.email}
+            pendingEmail={user.pendingEmail}
+            onSubmit={async (values) => changeEmail(values)}
+            onCancel={() => setAuthenticatedView('account')}
+          />
+        </div>
+      );
+    }
+
+    if (authenticatedView === 'claim-account') {
+      return (
+        <div>
+          <p>Guest session: {label}</p>
+          <ClaimAccountForm
+            requireUsername={AUTH_CONFIG.features.requireUsername}
+            onSubmit={async (values) => claimAccount(values)}
+            onSwitchToLogin={() => {
+              setAuthenticatedView('account');
+              setView('login');
+            }}
+          />
+        </div>
+      );
+    }
+
     const handleSignOut = async () => {
       setSignOutError(null);
       const result = await signOut();
@@ -188,7 +254,7 @@ function AuthScreen({ adapter, supabase }: AuthScreenProps) {
 
     const handleUsernameChange = async () => {
       setUsernameStatus(null);
-      // Run format/reserved checks client-side; atomic RPC enforces uniqueness and locks.
+      // Run format/reserved checks client-side; atomic RPC enforces uniqueness, cooldowns, and locks.
       const validation = validateUsernameFormat(nextUsername);
       if (!validation.ok) {
         setUsernameStatus(validation.message ?? 'Enter a valid username.');
@@ -206,11 +272,18 @@ function AuthScreen({ adapter, supabase }: AuthScreenProps) {
             case 'AUTH_IDENTIFIER_UNSUPPORTED':
               setUsernameStatus('Username changes are not supported by this app.');
               break;
+            case 'USERNAME_COOLDOWN':
+              setUsernameStatus(
+                'Username was changed recently. Please wait before trying again.'
+              );
+              break;
             case 'USERNAME_LOCKED':
               setUsernameStatus('This username is locked and cannot be reused.');
               break;
             case 'USERNAME_TAKEN':
-              setUsernameStatus('That username is already taken. Please choose another.');
+              setUsernameStatus(
+                'That username is already taken. Please choose another.'
+              );
               break;
             case 'USERNAME_INVALID':
               setUsernameStatus('Username does not meet formatting rules.');
@@ -234,9 +307,20 @@ function AuthScreen({ adapter, supabase }: AuthScreenProps) {
     return (
       <div>
         <p>Signed in as {label}</p>
+        {user.isAnonymous && (
+          <div>
+            <p role="status">Using a guest session.</p>
+            <button type="button" onClick={() => setAuthenticatedView('claim-account')}>
+              Claim account
+            </button>
+          </div>
+        )}
         {user.pendingEmail && (
           <p role="status">Pending email verification: {user.pendingEmail}</p>
         )}
+        <button type="button" onClick={() => setAuthenticatedView('change-email')}>
+          Change email
+        </button>
         <button type="button" onClick={() => void handleSignOut()}>
           Sign out
         </button>
@@ -267,13 +351,14 @@ function AuthScreen({ adapter, supabase }: AuthScreenProps) {
         {user.email ? (
           <UpdatePasswordForm
             mode="change"
+            requireCurrentPassword={true}
+            returnLabel="Back to account"
             onForgotPassword={
               AUTH_CONFIG.features.allowForgotPassword
                 ? () => setAuthenticatedView('forgot-password')
                 : undefined
             }
             onReturn={handleReturn}
-            returnLabel="Back to account"
             onSubmit={async ({ currentPassword, newPassword }) => {
               if (!user.email || !currentPassword) {
                 return { ok: false, message: 'Current password is required.' };
@@ -397,6 +482,8 @@ function AuthScreen({ adapter, supabase }: AuthScreenProps) {
       onSubmit={async ({ identifier, password }) =>
         signInWithIdentifier(identifier, password)
       }
+      onContinueAsGuest={async () => signInAnonymously()}
+      guestLabel="Continue as guest"
       onSwitchToRegister={
         AUTH_CONFIG.features.allowRegister ? () => setView('register') : undefined
       }
@@ -446,6 +533,7 @@ export function App() {
             const code = (error.code ?? '').toUpperCase();
             const mappedCode =
               code === 'USERNAME_LOCKED' ||
+              code === 'USERNAME_COOLDOWN' ||
               code === 'USERNAME_TAKEN' ||
               code === 'USERNAME_INVALID'
                 ? code
@@ -468,6 +556,4 @@ export function App() {
     </AuthProvider>
   );
 }
-
 ```
-

@@ -1,6 +1,6 @@
 {
   "name": "@nmc/nmc-auth",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Package-ready authentication types, Supabase adapter, React context provider, encrypted backup helpers, and optional React UI components for NMC web apps.",
   "license": "MIT",
   "author": {
@@ -74,8 +74,8 @@
     "typescript": "~7.1.2"
   },
   "scripts": {
-    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"*.{json,md,mjs}\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"*.{json,md,mjs}\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"docs/**/*.md\" \"*.{json,md,mjs}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"docs/**/*.md\" \"*.{json,md,mjs}\"",
     "lint": "oxlint src",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "build": "tsc -p tsconfig.json && node -e \"const fs = require('fs'); fs.mkdirSync('dist', { recursive: true }); fs.copyFileSync('src/styles.css', 'dist/styles.css');\"",
