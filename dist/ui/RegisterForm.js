@@ -20,6 +20,7 @@ export function RegisterForm({ onSubmit, onCheckUsername, onSwitchToLogin, isSub
     const usernameInputRef = useRef(null);
     const hasEditedUsernameRef = useRef(false);
     const checkRequestIdRef = useRef(0);
+    const mountedRef = useRef(true);
     const shouldShowConfirm = showConfirmPassword;
     const shouldRequireConfirm = requireConfirmPassword ?? shouldShowConfirm;
     const [displayName, setDisplayName] = useState('');
@@ -33,6 +34,12 @@ export function RegisterForm({ onSubmit, onCheckUsername, onSwitchToLogin, isSub
     const [usernameCheck, setUsernameCheck] = useState({
         status: 'idle',
     });
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
     const loading = isSubmitting || busy;
     const syncDerivedUsernameFromEmail = useCallback((nextEmail) => {
         if (!showUsernameField ||
@@ -62,7 +69,6 @@ export function RegisterForm({ onSubmit, onCheckUsername, onSwitchToLogin, isSub
             }
         }
     }, [email, showUsernameField, syncDerivedUsernameFromEmail, username]);
-    // Reconcile browser autofill values that populate inputs without firing React onChange immediately.
     useEffect(() => {
         const rafId = window.requestAnimationFrame(reconcileDomAutofill);
         const timerId = window.setTimeout(reconcileDomAutofill, 150);
@@ -106,8 +112,7 @@ export function RegisterForm({ onSubmit, onCheckUsername, onSwitchToLogin, isSub
         const timerId = window.setTimeout(async () => {
             try {
                 const result = await onCheckUsername(validation.normalized);
-                // Ignore stale async responses from earlier keystrokes or autofill passes.
-                if (checkRequestIdRef.current !== requestId) {
+                if (!mountedRef.current || checkRequestIdRef.current !== requestId) {
                     return;
                 }
                 if (result.available) {
@@ -133,7 +138,7 @@ export function RegisterForm({ onSubmit, onCheckUsername, onSwitchToLogin, isSub
                 });
             }
             catch {
-                if (checkRequestIdRef.current !== requestId) {
+                if (!mountedRef.current || checkRequestIdRef.current !== requestId) {
                     return;
                 }
                 setUsernameCheck({
@@ -221,6 +226,8 @@ export function RegisterForm({ onSubmit, onCheckUsername, onSwitchToLogin, isSub
                 email: effectiveEmail,
                 password,
             });
+            if (!mountedRef.current)
+                return;
             if (!result.ok) {
                 setError(result.message ?? 'Registration failed.');
             }
@@ -229,10 +236,14 @@ export function RegisterForm({ onSubmit, onCheckUsername, onSwitchToLogin, isSub
             }
         }
         catch {
-            setError('Unexpected error while registering.');
+            if (mountedRef.current) {
+                setError('Unexpected error while registering.');
+            }
         }
         finally {
-            setBusy(false);
+            if (mountedRef.current) {
+                setBusy(false);
+            }
         }
     };
     return (_jsxs("form", { onSubmit: handleSubmit, className: className, "data-nmc-auth": "form", noValidate: true, children: [_jsxs("div", { "data-nmc-auth": "field", children: [_jsx("label", { htmlFor: nameId, "data-nmc-auth": "label", children: "Display name" }), _jsx("input", { id: nameId, name: "displayName", type: "text", autoComplete: "name", required: true, value: displayName, onChange: (e) => setDisplayName(e.target.value), "data-nmc-auth": "input" })] }), _jsxs("div", { "data-nmc-auth": "field", children: [_jsx("label", { htmlFor: emailId, "data-nmc-auth": "label", children: "Email" }), _jsx("input", { ref: emailInputRef, id: emailId, name: "email", type: "email", autoComplete: "email", required: true, value: email, onChange: (e) => handleEmailChange(e.target.value), onInput: (e) => handleEmailChange(e.currentTarget.value), onBlur: reconcileDomAutofill, "data-nmc-auth": "input" })] }), showUsernameField && (_jsxs("div", { "data-nmc-auth": "field", children: [_jsxs("label", { htmlFor: usernameId, "data-nmc-auth": "label", children: ["Username", requireUsername ? '' : ' (optional)'] }), _jsx("input", { ref: usernameInputRef, id: usernameId, name: "username", type: "text", autoComplete: "username", required: requireUsername, "aria-describedby": usernameCheck.status !== 'idle' ? usernameStatusId : undefined, value: username, onChange: (e) => handleUsernameChange(e.target.value), onInput: (e) => handleUsernameChange(e.currentTarget.value), onBlur: reconcileDomAutofill, "data-nmc-auth": "input" }), usernameCheck.status === 'checking' && (_jsx("p", { id: usernameStatusId, "data-nmc-auth": "hint", children: "Checking username availability..." })), usernameCheck.status === 'available' && (_jsxs("p", { id: usernameStatusId, "data-nmc-auth": "username-available", children: ["@", usernameCheck.normalized, " is available."] })), (usernameCheck.status === 'invalid' ||

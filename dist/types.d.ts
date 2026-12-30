@@ -8,7 +8,7 @@ export interface AuthReturnState {
     session: AuthSession | null;
 }
 export type UsernameAvailabilityReason = 'taken' | 'reserved' | 'invalid' | 'unavailable';
-export type AuthErrorCode = 'AUTH_NOT_CONFIGURED' | 'AUTH_IDENTIFIER_UNSUPPORTED' | 'AUTH_SIGN_IN_FAILED' | 'AUTH_SIGN_UP_FAILED' | 'AUTH_RESET_FAILED' | 'AUTH_UPDATE_PASSWORD_FAILED' | 'AUTH_SIGN_OUT_FAILED' | 'EMAIL_EXISTS' | 'USERNAME_INVALID' | 'USERNAME_TAKEN' | 'USERNAME_LOCKED' | (string & {});
+export type AuthErrorCode = 'AUTH_NOT_CONFIGURED' | 'AUTH_IDENTIFIER_UNSUPPORTED' | 'AUTH_SIGN_IN_FAILED' | 'AUTH_SIGN_UP_FAILED' | 'AUTH_RESET_FAILED' | 'AUTH_UPDATE_PASSWORD_FAILED' | 'AUTH_SIGN_OUT_FAILED' | 'EMAIL_EXISTS' | 'USERNAME_INVALID' | 'USERNAME_TAKEN' | 'USERNAME_LOCKED' | 'USERNAME_CHANGE_FAILED' | (string & {});
 export interface UsernameValidationResult {
     ok: boolean;
     normalized: string;

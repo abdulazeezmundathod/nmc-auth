@@ -105,7 +105,6 @@ function classifySignUpError(error: {
     return 'USERNAME_LOCKED';
   }
 
-  // Detect unique constraint violations across PostgreSQL and Supabase/PostgREST errors.
   const isUniqueViolation =
     code === '23505' ||
     code === 'USER_ALREADY_EXISTS' ||
@@ -323,6 +322,7 @@ export function createSupabaseAuthAdapter(
         }
       }
 
+      // Fall back to cached session hydration when refresh is unavailable or fails.
       const { data, error } = await supabase.auth.getSession();
       if (error) return null;
       return hydrateSession(data.session, true);
@@ -460,7 +460,6 @@ export function createSupabaseAuthAdapter(
         };
       }
 
-      // Return an enumeration-safe message when Supabase masks existing accounts.
       if (hasObfuscatedExistingUser(data?.user)) {
         return {
           ok: false,
@@ -531,10 +530,18 @@ export function createSupabaseAuthAdapter(
         };
       }
 
-      return options.changeUsername({
-        ...input,
-        newUsername: normalizedUsername,
-      });
+      try {
+        return await options.changeUsername({
+          ...input,
+          newUsername: normalizedUsername,
+        });
+      } catch {
+        return {
+          ok: false,
+          message: 'Could not update username right now.',
+          errorCode: 'USERNAME_CHANGE_FAILED',
+        };
+      }
     },
 
     async signOut(): Promise<AuthActionResult> {

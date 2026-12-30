@@ -2,6 +2,20 @@
 
 All notable changes to `@nmc/nmc-auth` are documented in this file.
 
+## [0.2.12] - 2026-12-30
+
+### Added
+
+- Added `USERNAME_CHANGE_FAILED` error code to `AuthErrorCode` in `src/types.ts`.
+- Added `try/catch` error handling in `createSupabaseAuthAdapter.changeUsername` (`src/adapters/supabase.ts`) mapping unexpected hook rejections to `USERNAME_CHANGE_FAILED`, with unit test coverage in `src/adapters/supabase.test.ts` (including `updateUser` payload assertions; `34/34` tests passing).
+- Added `mountedRef` lifecycle guards in `UpdatePasswordForm` (`src/ui/UpdatePasswordForm.tsx`) and `RegisterForm` (`src/ui/RegisterForm.tsx`) to prevent post-unmount state updates.
+
+### Changed
+
+- Preserved `refreshSession` fallback to `getSession()` hydration when `supabase.auth.refreshSession` is unavailable or fails, maintaining compatibility with existing adapter tests.
+- Tightened `changeUsername` RPC error mapping in `docs/usage.md` (removing the `USERNAME_TAKEN` fallback) and defaulted `RoleGate` to `strict = true` in `docs/recipes.md`.
+- Updated `README.md` installation tags to `#v0.2.12`, aligned exports/docs summaries, and rebuilt tracked `dist/` artifacts.
+
 ## [0.2.11] - 2026-12-29
 
 ### Added

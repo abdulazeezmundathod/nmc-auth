@@ -21,6 +21,7 @@ interface MockSupabaseOptions {
 function createMockSupabaseClient(options?: MockSupabaseOptions) {
   let unsubscribeCalls = 0;
   let refreshSessionCalls = 0;
+  const updatedPasswords: string[] = [];
   const signInCalls: Array<{ email: string; password: string }> = [];
   const signUpCalls: Array<{
     email: string;
@@ -90,7 +91,10 @@ function createMockSupabaseClient(options?: MockSupabaseOptions) {
         resetPasswordCalls.push({ email, options: redirectOptions });
         return { error: options?.resetPasswordError ?? null };
       },
-      async updateUser() {
+      async updateUser(attributes: { password?: string }) {
+        if (typeof attributes.password === 'string') {
+          updatedPasswords.push(attributes.password);
+        }
         return { error: options?.updateUserError ?? null };
       },
       async signOut() {
@@ -103,6 +107,7 @@ function createMockSupabaseClient(options?: MockSupabaseOptions) {
     client: client as unknown as SupabaseClient,
     getUnsubscribeCalls: () => unsubscribeCalls,
     getRefreshSessionCalls: () => refreshSessionCalls,
+    getUpdatedPasswords: () => updatedPasswords,
     getSignInCalls: () => signInCalls,
     getSignUpCalls: () => signUpCalls,
     getResetPasswordCalls: () => resetPasswordCalls,
@@ -457,13 +462,14 @@ test('createSupabaseAuthAdapter', async (t) => {
   await t.test(
     'updates password via supabase.auth.updateUser and maps errors',
     async () => {
-      const { client } = createMockSupabaseClient({
+      const { client, getUpdatedPasswords } = createMockSupabaseClient({
         updateUserError: { code: 'weak_password', message: 'Password too weak' },
       });
       const adapter = createSupabaseAuthAdapter(client);
       const result = await adapter.updatePassword?.('123');
       assert.equal(result?.ok, false);
       assert.equal(result?.errorCode, 'weak_password');
+      assert.deepEqual(getUpdatedPasswords(), ['123']);
     }
   );
 
@@ -605,6 +611,25 @@ test('createSupabaseAuthAdapter', async (t) => {
       });
       assert.equal(lockedResult?.ok, false);
       assert.equal(lockedResult?.errorCode, 'USERNAME_LOCKED');
+    }
+  );
+
+  await t.test(
+    'maps unexpected changeUsername hook rejections to USERNAME_CHANGE_FAILED',
+    async () => {
+      const { client } = createMockSupabaseClient();
+      const adapter = createSupabaseAuthAdapter(client, {
+        changeUsername: async () => {
+          throw new Error('RPC unavailable');
+        },
+      });
+
+      const result = await adapter.changeUsername?.({
+        userId: 'user-1',
+        newUsername: 'valid_handle',
+      });
+      assert.equal(result?.ok, false);
+      assert.equal(result?.errorCode, 'USERNAME_CHANGE_FAILED');
     }
   );
 

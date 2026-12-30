@@ -58,6 +58,7 @@ export function RegisterForm({
   const usernameInputRef = useRef<HTMLInputElement | null>(null);
   const hasEditedUsernameRef = useRef(false);
   const checkRequestIdRef = useRef(0);
+  const mountedRef = useRef(true);
 
   const shouldShowConfirm = showConfirmPassword;
   const shouldRequireConfirm = requireConfirmPassword ?? shouldShowConfirm;
@@ -73,6 +74,13 @@ export function RegisterForm({
   const [usernameCheck, setUsernameCheck] = useState<UsernameCheckState>({
     status: 'idle',
   });
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loading = isSubmitting || busy;
 
@@ -113,7 +121,6 @@ export function RegisterForm({
     }
   }, [email, showUsernameField, syncDerivedUsernameFromEmail, username]);
 
-  // Reconcile browser autofill values that populate inputs without firing React onChange immediately.
   useEffect(() => {
     const rafId = window.requestAnimationFrame(reconcileDomAutofill);
     const timerId = window.setTimeout(reconcileDomAutofill, 150);
@@ -167,8 +174,7 @@ export function RegisterForm({
           validation.normalized
         );
 
-        // Ignore stale async responses from earlier keystrokes or autofill passes.
-        if (checkRequestIdRef.current !== requestId) {
+        if (!mountedRef.current || checkRequestIdRef.current !== requestId) {
           return;
         }
 
@@ -197,7 +203,7 @@ export function RegisterForm({
           suggestions: (result.suggestions ?? []).slice(0, 5),
         });
       } catch {
-        if (checkRequestIdRef.current !== requestId) {
+        if (!mountedRef.current || checkRequestIdRef.current !== requestId) {
           return;
         }
         setUsernameCheck({
@@ -301,15 +307,21 @@ export function RegisterForm({
         password,
       });
 
+      if (!mountedRef.current) return;
+
       if (!result.ok) {
         setError(result.message ?? 'Registration failed.');
       } else if (result.message) {
         setStatusMessage(result.message);
       }
     } catch {
-      setError('Unexpected error while registering.');
+      if (mountedRef.current) {
+        setError('Unexpected error while registering.');
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   };
 

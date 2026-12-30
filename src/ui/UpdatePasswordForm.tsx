@@ -1,4 +1,4 @@
-import { useId, useState, type SyntheticEvent } from 'react';
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import type { AuthReturnState, UpdatePasswordFormProps } from '../types.js';
 import { useAuth } from './AuthProvider.js';
 import { PasswordInput } from './PasswordInput.js';
@@ -18,6 +18,7 @@ export function UpdatePasswordForm({
   const currentPasswordId = useId();
   const newPasswordId = useId();
   const confirmPasswordId = useId();
+  const mountedRef = useRef(true);
   const { session } = useAuth();
 
   const isChangeMode = mode === 'change';
@@ -29,6 +30,13 @@ export function UpdatePasswordForm({
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loading = isSubmitting || busy;
 
@@ -73,6 +81,8 @@ export function UpdatePasswordForm({
         newPassword,
       });
 
+      if (!mountedRef.current) return;
+
       if (!result.ok) {
         setError(result.message ?? 'Could not update password.');
         return;
@@ -83,9 +93,13 @@ export function UpdatePasswordForm({
       setConfirmPassword('');
       setStatusMessage(result.message ?? 'Password updated successfully.');
     } catch {
-      setError('Unexpected error while updating password.');
+      if (mountedRef.current) {
+        setError('Unexpected error while updating password.');
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   };
 

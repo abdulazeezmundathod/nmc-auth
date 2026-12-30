@@ -104,7 +104,7 @@ import { useAuth } from '@nmc/nmc-auth/ui';
 
 export function RoleGate({
   allowedRoles,
-  strict = false,
+  strict = true,
   fallback = null,
   children,
 }: {

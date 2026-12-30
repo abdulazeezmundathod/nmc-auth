@@ -443,12 +443,17 @@ export function App() {
             p_new_username: newUsername,
           });
           if (error) {
-            // Map RPC error codes to align with adapter classification contracts.
-            const code = error.code ?? 'USERNAME_TAKEN';
+            const code = (error.code ?? '').toUpperCase();
+            const mappedCode =
+              code === 'USERNAME_LOCKED' ||
+              code === 'USERNAME_TAKEN' ||
+              code === 'USERNAME_INVALID'
+                ? code
+                : 'USERNAME_CHANGE_FAILED';
             return {
               ok: false,
               message: error.message,
-              errorCode: code,
+              errorCode: mappedCode,
             };
           }
           return { ok: true, username: newUsername };

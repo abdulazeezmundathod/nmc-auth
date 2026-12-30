@@ -27,6 +27,7 @@ export type AuthErrorCode =
   | 'USERNAME_INVALID'
   | 'USERNAME_TAKEN'
   | 'USERNAME_LOCKED'
+  | 'USERNAME_CHANGE_FAILED'
   | (string & {});
 
 export interface UsernameValidationResult {
@@ -66,7 +67,7 @@ export interface AuthUser {
   id: string;
   displayName?: string | null;
   email: string | null;
-  // Pending email awaiting verification after a change request.
+  // Authoritative pending email is sourced from Supabase auth when available.
   pendingEmail?: string | null;
   username?: string | null;
   role?: string;
@@ -100,11 +101,8 @@ export interface ProfileFallbackRecord {
 
 export interface SupabaseAuthAdapterOptions {
   defaultRedirectTo?: string;
-  // Hydrate displayName, username, or pendingEmail from app-owned profile storage.
   resolveProfileFallback?: (userId: string) => Promise<ProfileFallbackRecord | null>;
-  // Resolve a normalized username to an email via an app-owned RPC or backend endpoint.
   resolveEmailForUsername?: (username: string) => Promise<string | null>;
-  // Execute an atomic username change in app-owned storage (registry, lock, cooldown, audit).
   changeUsername?: (input: UsernameChangeInput) => Promise<UsernameChangeResult>;
 }
 

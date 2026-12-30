@@ -4,8 +4,8 @@ Package-ready authentication types, Supabase adapter, username utilities, React 
 
 ## Package Scope
 
-- **Core & Adapter (`.` / `./adapters/supabase` / `./types` / `./utils/username`)**: Session mapping, `AuthAdapter` contract (including optional `refreshSession`, `signInWithIdentifier`, `updatePassword`, and `changeUsername`), `NmcAuthConfig`, TypeScript types, `createSupabaseAuthAdapter` (with `EMAIL_EXISTS`, `USERNAME_INVALID`, `USERNAME_TAKEN`, `USERNAME_LOCKED`, and `AUTH_IDENTIFIER_UNSUPPORTED` error mapping, plus optional `resolveProfileFallback`, `resolveEmailForUsername`, and `changeUsername` hooks), and username normalization/validation helpers (`normalizeUsername`, `stripLeadingAt`, `deriveUsernameFromEmail`, `validateUsernameFormat`).
-- **Optional UI (`./ui` / `./styles.css`)**: `AuthProvider`, `useAuth` (including `signInWithIdentifier`, `changeUsername`, and `refreshSession`), `LoginForm` (email or username identifier login), `RegisterForm` (with confirm password), `ForgotPasswordForm`, `UpdatePasswordForm` (`change` and `recovery` modes with session-aware `onReturn` / `returnLabel`), `PasswordInput` (show/hide toggle), `validatePasswordInput`, and CSS-variable-backed base styles with `data-nmc-auth` hooks.
+- **Core & Adapter (`.` / `./adapters/supabase` / `./types` / `./utils/username`)**: Session mapping, `AuthAdapter` contract (including optional `refreshSession`, `signInWithIdentifier`, `updatePassword`, and `changeUsername`), `NmcAuthConfig`, TypeScript types, `createSupabaseAuthAdapter` (with `EMAIL_EXISTS`, `USERNAME_INVALID`, `USERNAME_TAKEN`, `USERNAME_LOCKED`, `USERNAME_CHANGE_FAILED`, and `AUTH_IDENTIFIER_UNSUPPORTED` error mapping, `try/catch` hook protection, fallback-safe `refreshSession`, plus optional `resolveProfileFallback`, `resolveEmailForUsername`, and `changeUsername` hooks), and username normalization/validation helpers (`normalizeUsername`, `stripLeadingAt`, `deriveUsernameFromEmail`, `validateUsernameFormat`).
+- **Optional UI (`./ui` / `./styles.css`)**: `AuthProvider`, `useAuth` (including `signInWithIdentifier`, `changeUsername`, and `refreshSession`), `LoginForm` (email or username identifier login), `RegisterForm` (with confirm password and unmount-safe async handling), `ForgotPasswordForm`, `UpdatePasswordForm` (`change` and `recovery` modes with session-aware `onReturn` / `returnLabel` and unmount-safe async handling), `PasswordInput` (show/hide toggle), `validatePasswordInput`, and CSS-variable-backed base styles with `data-nmc-auth` hooks.
 - **Not included in client bundle**: Database migrations, RLS policies, username registry/audit RPCs, account-enumeration/lock/rate-limit policies, and privileged server/Edge actions (such as user deletion or role assignment).
 
 ## Structure
@@ -71,7 +71,7 @@ npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git
 Or pin a tag/commit:
 
 ```bash
-npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.11
+npm install git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.12
 
 ```
 
@@ -80,7 +80,7 @@ Or with a branch/tag in `package.json`:
 ```json
 {
   "dependencies": {
-    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.11"
+    "@nmc/nmc-auth": "git+https://github.com/abdulazeezmundathod/nmc-auth.git#v0.2.12"
   }
 }
 ```
@@ -96,14 +96,14 @@ Or with a branch/tag in `package.json`:
 - `@nmc/nmc-auth` — Public exports (adapter, UI helpers, password validation, username utilities, TypeScript types)
 - `@nmc/nmc-auth/ui` — `AuthProvider`, `useAuth`, `LoginForm`, `RegisterForm`, `ForgotPasswordForm`, `UpdatePasswordForm`, `PasswordInput`, `validatePasswordInput`
 - `@nmc/nmc-auth/adapters/supabase` — `createSupabaseAuthAdapter`
-- `@nmc/nmc-auth/types` — Auth TypeScript types and interfaces (`AuthReturnContext`, `AuthReturnState`, `AuthUser` with optional `pendingEmail`, `UsernameChangeInput`, `UsernameChangeResult`, etc.)
+- `@nmc/nmc-auth/types` — Auth TypeScript types and interfaces (`AuthErrorCode` including `USERNAME_CHANGE_FAILED`, `AuthReturnContext`, `AuthReturnState`, `AuthUser` with optional `pendingEmail`, `UsernameChangeInput`, `UsernameChangeResult`, etc.)
 - `@nmc/nmc-auth/utils/username` — `deriveUsernameFromEmail`, `normalizeUsername`, `stripLeadingAt`, `validateUsernameFormat`, `RESERVED_USERNAMES`
 - `@nmc/nmc-auth/styles.css` — Optional `@layer components` base styles with `--nmc-auth-*` CSS variables
 
 ## Documentation
 
-- [Usage & Full Screen Reference](./docs/usage.md) — Complete `AuthProvider` and `AuthScreen` setup with `PASSWORD_RECOVERY` navigation, email-less account fallbacks, and RPC hooks.
-- [App Recipes & Patterns](./docs/recipes.md) — Task-focused snippets for identifier sign-in, profile hydration, atomic username changes, role guards, password flows, and tab/focus sync.
+- [Usage & Full Screen Reference](./docs/usage.md) — Complete `AuthProvider` and `AuthScreen` setup with `PASSWORD_RECOVERY` navigation, email-less account fallbacks, explicit `changeUsername` error mapping, and RPC hooks.
+- [App Recipes & Patterns](./docs/recipes.md) — Task-focused snippets for identifier sign-in, profile hydration, atomic username changes, strict-by-default role guards (`strict = true`), password flows, and tab/focus sync.
 
 ## Quick Start
 
@@ -119,7 +119,7 @@ const AUTH_CONFIG: NmcAuthConfig = {
   features: {
     allowRegister: true,
     allowForgotPassword: true,
-    requireEmailVerificationNote: true,
+    requireUsername: false,
   },
 };
 

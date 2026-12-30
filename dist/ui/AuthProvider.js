@@ -22,7 +22,6 @@ export function AuthProvider({ adapter, config, children }) {
         const nextSession = adapter.refreshSession
             ? await adapter.refreshSession()
             : await adapter.getSession();
-        // Ignore stale responses if a newer auth state event or refresh superseded this call.
         if (requestId !== refreshSequenceRef.current) {
             return nextSession;
         }
@@ -105,12 +104,11 @@ export function AuthProvider({ adapter, config, children }) {
                     },
                 }
                 : prev);
-            // Best-effort sync after a committed username change; do not fail the action.
             try {
                 await refreshSession();
             }
             catch {
-                // Keep optimistic session state when background refresh fails.
+                // Keep optimistic username when background session hydration fails.
             }
         }
         return result;

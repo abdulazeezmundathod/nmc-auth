@@ -58,7 +58,6 @@ function classifySignUpError(error) {
         message.includes('username_locked')) {
         return 'USERNAME_LOCKED';
     }
-    // Detect unique constraint violations across PostgreSQL and Supabase/PostgREST errors.
     const isUniqueViolation = code === '23505' ||
         code === 'USER_ALREADY_EXISTS' ||
         message.includes('duplicate key') ||
@@ -231,6 +230,7 @@ export function createSupabaseAuthAdapter(supabase, defaultRedirectToOrOptions) 
                     return hydrateSession(data.session, true);
                 }
             }
+            // Fall back to cached session hydration when refresh is unavailable or fails.
             const { data, error } = await supabase.auth.getSession();
             if (error)
                 return null;
@@ -346,7 +346,6 @@ export function createSupabaseAuthAdapter(supabase, defaultRedirectToOrOptions) 
                     errorCode: error.code ?? 'AUTH_SIGN_UP_FAILED',
                 };
             }
-            // Return an enumeration-safe message when Supabase masks existing accounts.
             if (hasObfuscatedExistingUser(data?.user)) {
                 return {
                     ok: false,
@@ -404,10 +403,19 @@ export function createSupabaseAuthAdapter(supabase, defaultRedirectToOrOptions) 
                     errorCode: 'USERNAME_INVALID',
                 };
             }
-            return options.changeUsername({
-                ...input,
-                newUsername: normalizedUsername,
-            });
+            try {
+                return await options.changeUsername({
+                    ...input,
+                    newUsername: normalizedUsername,
+                });
+            }
+            catch {
+                return {
+                    ok: false,
+                    message: 'Could not update username right now.',
+                    errorCode: 'USERNAME_CHANGE_FAILED',
+                };
+            }
         },
         async signOut() {
             const { error } = await supabase.auth.signOut();
